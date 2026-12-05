@@ -1,6 +1,5 @@
 {
   "rewrites": [
-    { "source": "/demo.html", "destination": "/" },
-    { "source": "/((?!design\\.html|demo\\.html|assets/).*)", "destination": "/index.html" }
+    { "source": "/((?!design\\.html|assets/).*)", "destination": "/index.html" }
   ]
 }

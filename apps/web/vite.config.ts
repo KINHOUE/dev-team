@@ -42,7 +42,7 @@ export default defineConfig({
         // Les pages autonomes (galerie, démo) ne sont pas précachées : elles se rechargent
         // toujours depuis le réseau, ce qui évite de servir une version périmée.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-        globIgnores: ['design.html', 'demo.html'],
+        globIgnores: ['design.html'],
       },
       devOptions: {
         enabled: false,
@@ -54,11 +54,10 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // Pages séparées : galerie du design system (/design.html) et démo (/demo.html).
+      // Page séparée : galerie du design system (/design.html).
       input: {
         main: 'index.html',
         design: 'design.html',
-        demo: 'demo.html',
       },
     },
   },
