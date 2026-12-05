@@ -30,7 +30,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
             'h-10 w-full rounded-md border bg-surface px-3 text-sm text-text placeholder:text-text-muted ' +
               'focus:outline-none focus:ring-2 focus:ring-accent/40 focus:border-accent transition-colors',
             trailing ? 'pr-10' : '',
-            error ? 'border-danger' : 'border-border',
+            error ? 'border-danger' : 'border-border-strong',
             className,
           )}
           {...props}
