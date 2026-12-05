@@ -13,6 +13,7 @@ const DEFAULTS = {
   reloadCount: 0,
   lastAlertAt: 0,
   lastAlertText: '',
+  status: 'idle',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -33,6 +34,9 @@ const el = {
   volume: $('volume'),
   volumeValue: $('volumeValue'),
   reloadCount: $('reloadCount'),
+  pick: $('pick'),
+  stateChip: $('stateChip'),
+  stateText: $('stateText'),
   lastAlert: $('lastAlert'),
   rearm: $('rearm'),
   saved: $('saved'),
@@ -45,7 +49,23 @@ function flashSaved() {
   setTimeout(() => el.saved.classList.remove('show'), 1100);
 }
 
+const STATE_LABELS = {
+  idle: 'Inactif',
+  waiting: 'En attente d’une tâche',
+  alert: 'Tâche détectée',
+};
+
+function renderStatus() {
+  const state = config.status || 'idle';
+  el.stateText.textContent =
+    state === 'alert' && config.lastAlertText
+      ? `Tâche : ${config.lastAlertText.slice(0, 42)}`
+      : STATE_LABELS[state] || 'Inactif';
+  el.stateChip.className = `state ${state}`;
+}
+
 function render() {
+  renderStatus();
   el.enabled.checked = Boolean(config.enabled);
   el.targetLabel.textContent = config.target || 'Non configurée';
   el.targetLabel.title = config.target || '';
@@ -126,6 +146,22 @@ el.volume.addEventListener('input', () => {
 });
 el.volume.addEventListener('change', () => save({ volume: Number(el.volume.value) / 100 }));
 el.usePage.addEventListener('click', useCurrentPage);
+
+/** Injection du sélecteur visuel dans l'onglet actif, puis fermeture du popup. */
+async function startPicker() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return;
+  try {
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['picker.js'] });
+    await chrome.tabs.update(tab.id, { active: true });
+    window.close();
+  } catch (error) {
+    el.stateText.textContent = 'Impossible de viser sur cette page';
+    el.stateChip.className = 'state';
+  }
+}
+
+el.pick.addEventListener('click', startPicker);
 el.rearm.addEventListener('click', rearm);
 el.testSound.addEventListener('click', () => {
   chrome.runtime.sendMessage({
@@ -140,11 +176,17 @@ chrome.storage.local.get(DEFAULTS, (data) => {
   render();
 });
 
-// Rafraîchit le compteur pendant que le popup est ouvert.
+// Rafraîchit le compteur et le statut pendant que le popup est ouvert.
 setInterval(() => {
-  chrome.storage.local.get({ reloadCount: 0, lastAlertAt: 0 }, (data) => {
-    config.reloadCount = data.reloadCount;
-    config.lastAlertAt = data.lastAlertAt;
-    render();
-  });
+  chrome.storage.local.get(
+    { reloadCount: 0, lastAlertAt: 0, status: 'idle', lastAlertText: '', selector: '' },
+    (data) => {
+      config.reloadCount = data.reloadCount;
+      config.lastAlertAt = data.lastAlertAt;
+      config.lastAlertText = data.lastAlertText;
+      config.status = data.status;
+      if (data.selector && data.selector !== el.selector.value) el.selector.value = data.selector;
+      render();
+    },
+  );
 }, 900);

@@ -1,19 +1,33 @@
 {
   "manifest_version": 3,
   "name": "Relance auto — alerte nouvelle tâche",
-  "version": "1.0.0",
-  "description": "Recharge la page tant qu'aucune tâche n'est visible, puis joue une alerte sonore et affiche une notification dès qu'une tâche apparaît.",
-  "permissions": ["storage", "notifications", "offscreen", "tabs", "scripting"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js" },
+  "version": "1.1.0",
+  "description": "Recharge la page tant qu'aucune tâche n'est visible, puis alerte (son + notification cliquable). Sélecteur visuel intégré.",
+  "permissions": [
+    "notifications",
+    "offscreen",
+    "scripting",
+    "storage",
+    "tabs"
+  ],
+  "host_permissions": [
+    "<all_urls>"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Relance auto"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"],
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ],
       "run_at": "document_idle",
       "all_frames": false
     }

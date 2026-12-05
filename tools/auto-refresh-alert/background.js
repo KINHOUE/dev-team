@@ -1,10 +1,28 @@
 /**
  * Relance auto — service worker.
- * Reçoit les alertes du script de page, crée la notification système et
- * demande au document offscreen de jouer le son (seul contexte où l'audio
- * n'est pas bloqué par la politique d'autoplay).
+ * Rôles : notification système, lecture du son (document offscreen), badge de
+ * l'icône et retour sur l'onglet au clic de la notification.
  */
 const OFFSCREEN_PATH = 'offscreen.html';
+
+/* ---------------------------------------------------------------- badge --- */
+
+const BADGES = {
+  waiting: { text: '', color: '#4f46e5' },
+  alert: { text: '!', color: '#0f7b4f' },
+  pick: { text: '✓', color: '#6d8bff' },
+  error: { text: '×', color: '#8a2c2c' },
+};
+
+function setBadge(kind, text) {
+  const preset = BADGES[kind] || BADGES.waiting;
+  const label = typeof text === 'string' ? text : preset.text;
+  chrome.action.setBadgeBackgroundColor({ color: preset.color });
+  chrome.action.setBadgeText({ text: label });
+  if (label) chrome.action.setBadgeTextColor?.({ color: '#ffffff' });
+}
+
+/* ---------------------------------------------------------------- audio --- */
 
 async function ensureOffscreen() {
   if (await chrome.offscreen.hasDocument()) return;
@@ -20,10 +38,14 @@ async function playSound(kind, volume) {
     await ensureOffscreen();
     await chrome.runtime.sendMessage({ type: 'ARA_PLAY', kind: kind || 'chime', volume: volume ?? 0.8 });
   } catch (error) {
-    // Si le son échoue, la notification reste : l'utilisateur est prévenu.
+    // Le son peut échouer (pas de périphérique, permission) : la notification reste.
     console.warn('[relance-auto] son indisponible', error);
   }
 }
+
+/* --------------------------------------------------------- notification --- */
+
+let lastAlertTabId = null;
 
 function notify(title, message) {
   chrome.notifications.create(
@@ -40,11 +62,60 @@ function notify(title, message) {
   );
 }
 
-chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+/** Clic sur la notification : on ramène l'onglet de la tâche au premier plan. */
+chrome.notifications.onClicked.addListener(() => {
+  if (!lastAlertTabId) return;
+  chrome.tabs.get(lastAlertTabId, (tab) => {
+    if (chrome.runtime.lastError || !tab) return;
+    chrome.tabs.update(lastAlertTabId, { active: true });
+    if (tab.windowId) chrome.windows.update(tab.windowId, { focused: true });
+  });
+  chrome.notifications.clear('ara');
+});
+
+/* -------------------------------------------------------------- messages --- */
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message?.type === 'ARA_ALERT') {
     const excerpt = message.task?.excerpt || message.task?.label || 'Nouvelle tâche détectée';
+    lastAlertTabId = sender?.tab?.id ?? null;
     notify('Nouvelle tâche disponible', excerpt.slice(0, 200));
+    setBadge('alert');
     playSound(message.sound, message.volume).finally(() => sendResponse({ ok: true }));
+    return true;
+  }
+
+  if (message?.type === 'ARA_STATUS') {
+    if (message.state === 'alert') {
+      setBadge('alert');
+    } else if (message.state === 'waiting') {
+      // Le badge affiche le nombre de rechargements de la session en cours.
+      const count = Number(message.reloads) || 0;
+      setBadge('waiting', count > 0 ? String(Math.min(99, count)) : '');
+    } else {
+      setBadge('waiting', '');
+    }
+    chrome.storage.local.set({ status: message.state, statusAt: Date.now() });
+    sendResponse({ ok: true });
+    return false;
+  }
+
+  if (message?.type === 'ARA_PICKED') {
+    if (!message.selector) {
+      notify('Sélecteur introuvable', 'Réessayez en cliquant au centre de la tâche.');
+      setBadge('error');
+      sendResponse({ ok: false });
+      return false;
+    }
+    chrome.storage.local.set({ selector: message.selector, mode: 'selector', lastPickAt: Date.now() }, () => {
+      setBadge('pick');
+      notify('Sélecteur enregistré', `${message.selector} — ${message.matches} élément(s) trouvé(s)`);
+      // L'onglet se recharge une fois le réglage écrit : la relance démarre
+      // tout de suite avec le bon sélecteur.
+      const tabId = sender?.tab?.id;
+      if (tabId) setTimeout(() => chrome.tabs.reload(tabId), 1500);
+      sendResponse({ ok: true });
+    });
     return true;
   }
 
@@ -54,7 +125,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   }
 
   if (message?.type === 'ARA_TEST_NOTIFICATION') {
-    notify('Test — Relance auto', 'Les notifications fonctionnent.');
+    lastAlertTabId = sender?.tab?.id ?? null;
+    notify('Test — Relance auto', 'Cliquez sur cette notification pour revenir à l’onglet.');
     sendResponse({ ok: true });
     return false;
   }
@@ -66,4 +138,5 @@ chrome.runtime.onInstalled.addListener(() => {
   chrome.storage.local.get({ sound: null }, (data) => {
     if (!data.sound) chrome.storage.local.set({ sound: 'chime', volume: 0.8 });
   });
+  setBadge('waiting', '');
 });

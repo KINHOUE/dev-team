@@ -1,0 +1,74 @@
+# Relance auto — alerte nouvelle tâche
+
+Extension Chrome / Chromium / Edge (Manifest V3) pour les plateformes où il faut **actualiser en boucle en attendant une tâche** :
+elle recharge la page à intervalle régulier, s'arrête dès qu'une tâche apparaît, puis joue un son et affiche une notification cliquable.
+
+## Installation
+
+Chrome / Chromium / Edge :
+
+1. Ouvrir `chrome://extensions` (Edge : `edge://extensions`)
+2. Activer **Mode développeur**
+3. **Charger l'extension non empaquetée** → choisir ce dossier
+4. Épingler l'icône depuis le menu puzzle
+
+`chromium --load-extension=$HOME/relance-auto` fonctionne aussi, mais uniquement pour la session en cours.
+
+## Configuration
+
+1. Ouvrir la page de la plateforme, cliquer sur l'icône de l'extension.
+2. **Utiliser cette page** → l'adresse surveillée est enregistrée (l'extension ne s'active que là).
+3. Choisir la méthode de détection :
+   - **Sélecteur visuel (recommandé)** : cliquer **Viser un élément dans la page**, puis cliquer la tâche dans la page.
+     Les éléments sont encadrés au survol ; l'extension choisit un sélecteur qui vaut pour **toutes** les tâches
+     (elle refuse les identifiants uniques du type `data-task="42"`, qui rateraient la tâche suivante),
+     l'enregistre et recharge l'onglet pour démarrer aussitôt. `Échap` annule.
+   - **Sélecteur CSS** saisi à la main (`.task-row`, `#file-attente tr`…).
+   - **Texte visible** : un texte qui n'apparaît que s'il y a une tâche (ex. « Prendre la tâche »).
+4. Régler l'**intervalle** (secondes) et l'**attente de chargement** (temps laissé à la page pour afficher la tâche après rechargement).
+5. Activer l'interrupteur, puis **Tester** pour vérifier le son.
+
+## Ce qui se passe
+
+- Pendant l'attente : pastille en bas à gauche « Relance dans N s · X rechargements » (bouton *Arrêter*).
+- **Badge sur l'icône** : nombre de rechargements (`12`), `!` vert après une alerte, `✓` après un sélecteur visé.
+- Tâche détectée : bannière verte avec le texte de la tâche, **son** (carillon / bips / cloche) et **notification système**.
+  Un clic sur la notification ramène sur l'onglet (fenêtre remise au premier plan).
+- La relance s'arrête. Pour repartir : **Réarmer l'alerte** dans le popup.
+- Une alerte n'est donnée qu'une fois par onglet (mémoire 10 min), pour éviter trois sons d'affilée.
+- Un bandeau en haut du popup indique l'état en direct : *En attente d'une tâche* ou *Tâche détectée*.
+
+## Réglages
+
+| Réglage | Rôle |
+|---|---|
+| Intervalle | Délai entre deux rechargements (min. 3 s) |
+| Attente chargement | Temps accordé à la page pour afficher la tâche après un rechargement |
+| Son | Carillon (accord montant), Bips, Cloche — volume réglable |
+| Page surveillée | Préfixe d'URL ; l'extension ne fait rien ailleurs |
+| Viser un élément | Sélection par clic dans la page (survol encadré, Échap pour annuler) |
+
+## Mettre à jour l'extension
+
+Remplacer les fichiers du dossier installé (ou re-décompresser l'archive par-dessus), puis dans
+`chrome://extensions` cliquer la flèche **↻** de la carte de l'extension, et recharger l'onglet de la plateforme.
+
+## Notes techniques
+
+- Le son est joué dans un **document offscreen** (`offscreen.html`) : seul contexte où Chrome autorise l'audio
+  sans interaction utilisateur. Un `new Audio()` dans la page serait bloqué par la politique d'autoplay.
+- Le son est **synthétisé** (Web Audio) : aucun fichier audio à embarquer.
+- La détection est réévaluée toutes les 200 ms pendant la fenêtre d'attente, ce qui couvre les pages
+  qui remplissent la liste après coup (XHR / WebSocket).
+- L'échéance de rechargement est calculée sur un horodatage fixe : le compte à rebours reste juste
+  même si l'onglet est en arrière-plan.
+- Le sélecteur visuel remonte du point cliqué jusqu'au premier élément portant un id, un attribut de test
+  ou une classe stable, puis vérifie que le sélecteur correspond à un nombre raisonnable d'éléments.
+- Un sélecteur invalide affiche une bannière rouge et écrit `lastError` dans le stockage (aucun échec silencieux).
+
+## Limites
+
+- Le navigateur doit rester ouvert ; l'onglet peut être en arrière-plan, pas fermé.
+- Si la plateforme exige une session, elle doit être déjà ouverte (aucune connexion automatisée, aucun mot de passe stocké).
+- Détection DOM uniquement (sélecteur ou texte) : pas de reconnaissance d'image ni de lecture réseau.
+- Une seule page surveillée à la fois.

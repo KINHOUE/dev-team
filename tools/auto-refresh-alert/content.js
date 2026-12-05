@@ -30,6 +30,15 @@
   const getConfig = () =>
     new Promise((resolve) => chrome.storage.local.get(DEFAULTS, (cfg) => resolve(cfg)));
 
+  /** Prévient le service worker pour l'icône (badge) et le popup (statut live). */
+  function sendStatus(state, extra = {}) {
+    try {
+      chrome.runtime.sendMessage({ type: 'ARA_STATUS', state, ...extra });
+    } catch {
+      /* extension rechargée : on ignore */
+    }
+  }
+
   /** La page courante est-elle celle que l'utilisateur a configurée ? */
   function matchesTarget(cfg) {
     if (!cfg.target) return false; // rien de configuré : on ne fait rien
@@ -156,11 +165,13 @@
       pageUrl: location.href,
     });
     chrome.storage.local.set({ lastAlertAt: Date.now(), lastAlertText: task.excerpt || task.label });
+    sendStatus('alert', { text: task.excerpt || task.label });
   }
 
   function scheduleReload(cfg, reloads) {
     // Échéance fixe : même si le navigateur ralentit les minuteurs d'un onglet
     // en arrière-plan, le rechargement se déclenche à l'heure demandée.
+    sendStatus('waiting', { reloads });
     const endsAt = Date.now() + Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
     showBadge(Math.ceil((endsAt - Date.now()) / 1000), reloads);
     const tick = setInterval(() => {
@@ -180,7 +191,11 @@
   async function main() {
     const cfg = await getConfig();
     if (!cfg.enabled) return;
-    if (!matchesTarget(cfg)) return;
+    if (!matchesTarget(cfg)) {
+      sendStatus('idle');
+      return;
+    }
+    sendStatus('waiting', { target: cfg.target });
 
     const alreadyAlerted = Number(sessionStorage.getItem(FLAG) || 0);
     const fresh = Date.now() - alreadyAlerted < ALERT_MEMORY_MS;

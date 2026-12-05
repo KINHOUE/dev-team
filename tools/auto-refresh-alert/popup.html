@@ -58,6 +58,17 @@
       .status { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }
       .status b { color: var(--text); font-weight: 600; }
       .hidden { display: none; }
+      .state {
+        display: flex; align-items: center; gap: 8px; margin-bottom: 10px;
+        padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px;
+        background: var(--card); font-size: 12px;
+      }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: #52525b; flex: none; }
+      .state.waiting .dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245,158,11,.18); }
+      .state.waiting { color: var(--muted); }
+      .state.alert { border-color: rgba(34,197,94,.45); }
+      .state.alert .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(34,197,94,.18); }
+      .state.alert #stateText { color: var(--ok); font-weight: 600; }
       .saved { color: var(--ok); font-size: 11px; opacity: 0; transition: opacity .2s ease; }
       .saved.show { opacity: 1; }
       #volumeValue { color: var(--text); }
@@ -74,6 +85,10 @@
         <span class="track"></span>
       </label>
     </header>
+
+    <div class="state" id="stateChip">
+      <span class="dot" id="stateDot"></span><span id="stateText">Inactif</span>
+    </div>
 
     <fieldset>
       <legend>Page surveillée</legend>
@@ -95,7 +110,10 @@
       <div id="selectorBlock">
         <label for="selector">Sélecteur de la tâche</label>
         <input type="text" id="selector" placeholder=".task-row, [data-task], #file-attente tr" />
-        <div class="hint">Présent = tâche disponible. Clic droit &gt; Inspecter pour le trouver.</div>
+        <div class="row" style="margin-top: 8px">
+          <button id="pick" class="primary">Viser un élément dans la page</button>
+        </div>
+        <div class="hint">Le plus simple : cliquez le bouton puis la tâche dans la page — le sélecteur se remplit tout seul.</div>
       </div>
 
       <div id="textBlock" class="hidden">
