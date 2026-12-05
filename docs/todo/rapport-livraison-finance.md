@@ -166,3 +166,52 @@ Vérifications indépendantes après déploiement :
 - Anti force-brute en production : 10 tentatives ratées → **429**.
 
 Résidu final : `node-forge` (dépendance de build Expo, aucune version corrigée publiée) — à surveiller lors d'une prochaine mise à jour d'Expo.
+
+## Itération 6 — réorganisation du Dashboard (05/12/2026)
+
+Ordre validé par l'utilisateur, appliqué au web **et** au mobile :
+
+1. KPI + jauge « Utilisation du budget »
+2. Répartition par catégorie
+3. Budget par catégorie
+4. Dépenses récentes
+5. Dépassements par catégorie
+6. Prochaines échéances
+7. Dépenses par catégorie (6 mois)
+
+Web : la répartition occupe toute la largeur ; la carte en dernière position garde la bascule **Globale / Détails** (Globale = histogramme des 3 derniers mois, Détails = barres horizontales par catégorie sur 6 mois, mode par défaut : Globale).
+
+Mobile (`src/app/finance.tsx`) : deux cartes ajoutées au même endroit (« Budget par catégorie » à partir de `byCategory[].budgetCents`, « Dépenses par catégorie (6 mois) » agrégée depuis `monthsDetails`) et la carte finale porte la même bascule **Globale (3 derniers mois) / Détails (6 mois par catégorie)** que le web ; l'ancienne carte séparée « Dépenses des 6 derniers mois » est supprimée pour éviter le doublon.
+
+Preuves : `tsc --noEmit` web + mobile OK ; build Vite + PWA OK ; export Android OK (bundle 2,7 Mo, bascule Globale/Détails présente, ancienne carte absente) ; production web redéployée deux fois (`dpl_Am8RR9aLSripbRZbMH9ekmUbSqh3` puis `web-ngfb6hc9c-minwi`) et bundle servi contrôlé — titres dans l'ordre et boutons `Globale` / `Détails` présents.
+
+## Itération 7 — détail des dépenses par catégorie (05/12/2026)
+
+Demande : un bouton **Détails** sur la carte « Dépenses récentes » qui ouvre la liste de toutes les dépenses du mois **groupées par catégorie** ; un clic sur une catégorie affiche ses dépenses avec **montant, date et note**.
+
+### Web
+- `components/ExpenseDetailsDialog.tsx` : fenêtre modale (`role="dialog"`, `aria-modal`), deux niveaux.
+  - Niveau 1 : catégories présentes dans le mois, triées par total décroissant, avec icône, nombre de dépenses et total.
+  - Niveau 2 : dépenses de la catégorie, date + note (ou « Aucune note » en italique) + montant, triées par date décroissante.
+  - Fermeture : croix, clic sur le fond, ou Échap (Échap remonte d'abord d'un niveau) ; défilement de la page verrouillé pendant l'ouverture.
+- Données : `expenses` du mois déjà chargées par `useFinance` — aucune requête supplémentaire ; `OverviewScreen` reçoit désormais la prop `expenses`.
+
+### Mobile
+- `components/ExpenseDetailsModal.tsx` : `Modal` React Native en feuille basse, mêmes deux niveaux ; bouton retour Android qui remonte d'un niveau avant de fermer.
+
+### Preuves
+- `tsc --noEmit` web + mobile : OK ; build Vite/PWA : OK ; export Android : OK (bundle 2,7 Mo, libellés du dialogue présents).
+- Web redéployé en production (`web-gn68fsiul-minwi`, alias `web-blond-zeta-0qhsvs6qxj.vercel.app`).
+- Parcours navigateur réel sur un compte de test (9 dépenses, 6 catégories) : ouverture du dialogue, totaux par catégorie corrects, détail Alimentation (3 dépenses, notes visibles), cas « Aucune note », Échap niveau par niveau, défilement de page restauré.
+
+## Itération 8 — « Tâches (Objectifs) » (05/12/2026)
+
+Demande : les tâches deviennent de petits objectifs à atteindre ; en attendant un vrai module Objectifs, le libellé du module s'écrit « Tâches (Objectifs) ».
+
+Modifié :
+- Web : `App.tsx` — onglet de module `Tâches (Objectifs)`.
+- Mobile : `components/AppTabs.tsx` — onglet `Tâches (Objectifs)` ; `app/tasks.tsx` — titre d'écran `Mes tâches (Objectifs)`.
+
+Les libellés au niveau d'un élément (« Nouvelle tâche », « Aucune tâche ») sont inchangés : la parenthèse n'apparaît que sur les titres de section.
+
+Preuves : build Vite/PWA OK et production redéployée (`web-c2c8jjuaq-minwi`, alias `web-blond-zeta-0qhsvs6qxj.vercel.app`), libellé présent dans le bundle servi ; `tsc --noEmit` mobile OK et export Android OK (bundle 2,7 Mo, `Tâches (Objectifs)` et `Mes tâches (Objectifs)` présents).
