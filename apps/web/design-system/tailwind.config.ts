@@ -6,6 +6,12 @@ import {
   fontFamily,
   radius,
   shadows,
+  duration,
+  easing,
+  zIndex,
+  breakpoints,
+  focusRing,
+  minTouchTarget,
 } from './src/tokens';
 
 /**
@@ -21,6 +27,7 @@ const config: Config = {
   content: [
     './src/**/*.{ts,tsx}',
     '../../apps/web/src/**/*.{ts,tsx}',
+    '../../apps/web/design.html',
   ],
   theme: {
     extend: {
@@ -46,7 +53,13 @@ const config: Config = {
         info: cssVar('--ds-info'),
         'info-soft': cssVar('--ds-info-soft'),
       },
-      spacing,
+      spacing: {
+        ...spacing,
+        /** Cible tactile minimale (44 px). */
+        touch: `${minTouchTarget}px`,
+      },
+      minHeight: { touch: `${minTouchTarget}px` },
+      minWidth: { touch: `${minTouchTarget}px` },
       fontSize: Object.fromEntries(
         Object.entries(fontSize).map(([k, v]) => [k, [v.size, v.lineHeight]]),
       ),
@@ -58,7 +71,40 @@ const config: Config = {
         mono: fontFamily.mono.join(', '),
       },
       borderRadius: radius,
-      boxShadow: shadows,
+      boxShadow: {
+        ...shadows,
+        /** Anneau de focus réutilisable comme ombre. */
+        focus: `0 0 0 ${focusRing.width}px rgb(var(--ds-accent) / 0.55)`,
+      },
+      transitionDuration: duration,
+      transitionTimingFunction: easing,
+      zIndex: Object.fromEntries(
+        Object.entries(zIndex).map(([key, value]) => [key, String(value)]),
+      ),
+      screens: Object.fromEntries(
+        Object.entries(breakpoints).map(([key, value]) => [key, `${value}px`]),
+      ),
+      keyframes: {
+        'fade-in': { from: { opacity: '0' }, to: { opacity: '1' } },
+        'scale-in': {
+          from: { opacity: '0', transform: 'scale(0.96)' },
+          to: { opacity: '1', transform: 'scale(1)' },
+        },
+        'slide-up': {
+          from: { opacity: '0', transform: 'translateY(8px)' },
+          to: { opacity: '1', transform: 'translateY(0)' },
+        },
+        'slide-in-right': {
+          from: { opacity: '0', transform: 'translateX(16px)' },
+          to: { opacity: '1', transform: 'translateX(0)' },
+        },
+      },
+      animation: {
+        'fade-in': `fade-in ${duration.base} ${easing.decelerate}`,
+        'scale-in': `scale-in ${duration.base} ${easing.decelerate}`,
+        'slide-up': `slide-up ${duration.base} ${easing.decelerate}`,
+        'slide-in-right': `slide-in-right ${duration.slow} ${easing.decelerate}`,
+      },
     },
   },
   plugins: [],

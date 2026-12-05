@@ -49,6 +49,15 @@ export default defineConfig({
   resolve: {
     dedupe: ['react', 'react-dom'],
   },
+  build: {
+    rollupOptions: {
+      // Galerie du design system : page séparée, accessible sur /design.html.
+      input: {
+        main: 'index.html',
+        design: 'design.html',
+      },
+    },
+  },
   optimizeDeps: {
     exclude: ['@dev-team/design-system'],
   },

@@ -7,7 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "predev": "node scripts/sync-design-system.mjs",
+    "prebuild": "node scripts/sync-design-system.mjs",
+    "design": "vite --open /design.html"
   },
   "dependencies": {
     "@dev-team/design-system": "file:./design-system",

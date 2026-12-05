@@ -1,10 +1,32 @@
 import { accentScales, type ColorScale } from '../tokens/colors';
 import { presets } from './presets';
+import { contrastRatio } from './color';
 import type { Mode, ResolvedTheme, SemanticTokens, ThemeConfig } from './types';
+
+/** Nuances d'accent utilisables derrière du texte blanc (du plus vif au plus sombre). */
+type Shade = 600 | 700 | 800 | 900 | 950;
+const ACCENT_SHADES: Shade[] = [600, 700, 800, 900];
+
+/**
+ * Choisit la nuance d'accent la plus vive garantissant 4.5:1 avec du texte blanc.
+ * Indigo, violet, bleu et rose passent en 600 ; cyan, émeraude et ambre exigent 700.
+ */
+function pickShade(accent: ColorScale): Shade {
+  return ACCENT_SHADES.find((shade) => contrastRatio('#ffffff', accent[shade]) >= 4.5) ?? 900;
+}
+
+/** Nuance de survol : un cran plus sombre, donc jamais moins contrastée. */
+function nextShade(shade: Shade): Shade {
+  const index = ACCENT_SHADES.indexOf(shade);
+  return ACCENT_SHADES[Math.min(index + 1, ACCENT_SHADES.length - 1)] ?? 900;
+}
 
 /** Construit les rôles sémantiques depuis une échelle d'accent + un mode. */
 export function buildSemantic(accent: ColorScale, mode: Mode): SemanticTokens {
   const d = mode === 'dark';
+  const shade = pickShade(accent);
+  const hover = nextShade(shade);
+
   return {
     background: d ? '#09090b' : '#fafafa',
     surface: d ? '#18181b' : '#ffffff',
@@ -12,15 +34,18 @@ export function buildSemantic(accent: ColorScale, mode: Mode): SemanticTokens {
     text: d ? '#f4f4f5' : '#18181b',
     textMuted: d ? '#a1a1aa' : '#71717a',
     border: d ? '#27272a' : '#e4e4e7',
-    borderStrong: d ? '#3f3f46' : '#d4d4d8',
-    accent: accent[d ? 500 : 600],
-    accentHover: accent[d ? 400 : 700],
+    // Bordure de contrôle : doit atteindre 3:1 sur la surface (WCAG 1.4.11).
+    borderStrong: '#71717a',
+    // L'accent des zones cliquables est assombri juste assez pour que le texte
+    // blanc atteigne 4.5:1 ; sa version claire reste disponible via accentMuted.
+    accent: accent[shade],
+    accentHover: accent[hover],
     accentMuted: accent[d ? 300 : 700],
     accentSoft: accent[d ? 950 : 100],
     accentContrast: '#ffffff',
-    success: d ? '#22c55e' : '#16a34a',
+    success: d ? '#22c55e' : '#15803d',
     successSoft: d ? '#052e16' : '#dcfce7',
-    warning: d ? '#f59e0b' : '#d97706',
+    warning: d ? '#f59e0b' : '#b45309',
     warningSoft: d ? '#451a03' : '#fef3c7',
     danger: d ? '#ef4444' : '#dc2626',
     dangerSoft: d ? '#450a0a' : '#fee2e2',
