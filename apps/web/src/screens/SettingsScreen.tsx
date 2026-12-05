@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Card, cx } from '@dev-team/design-system';
 import { CURRENCY_OPTIONS, currencySymbol } from '../lib/money';
+import NotificationSettings from '../components/NotificationSettings';
 
 interface SettingsScreenProps {
   currency: string;
@@ -73,6 +74,8 @@ export default function SettingsScreen({ currency, onCurrencyChange }: SettingsS
           </Button>
         </div>
       </Card>
+
+      <NotificationSettings />
 
       <Card padding="md" className="flex flex-col gap-2">
         <h2 className="text-sm font-semibold">À propos</h2>

@@ -48,6 +48,7 @@ export default function FinanceScreen({ currency, onCurrencyChange }: FinanceScr
       {tab === 'overview' && (
         <OverviewScreen
           dashboard={finance.dashboard}
+          expenses={finance.expenses}
           loading={finance.loading}
           currency={currency}
         />

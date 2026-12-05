@@ -10,6 +10,9 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.ts',
       includeAssets: ['apple-touch-icon.png'],
       manifest: {
         name: 'Mon Budget — Finances & Tâches',
@@ -34,12 +37,9 @@ export default defineConfig({
           },
         ],
       },
-      workbox: {
-        // L'app shell est mise en cache ; les appels API (cross-origin) ne le sont jamais.
+      injectManifest: {
+        // Précache de l'app shell uniquement ; l'API (cross-origin) n'est jamais mise en cache.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-        navigateFallback: 'index.html',
-        navigateFallbackDenylist: [/^\/api/],
-        cleanupOutdatedCaches: true,
       },
       devOptions: {
         enabled: false,

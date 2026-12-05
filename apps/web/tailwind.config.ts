@@ -9,6 +9,6 @@ export default {
   content: [
     './index.html',
     './src/**/*.{ts,tsx}',
-    '../../packages/design-system/src/**/*.{ts,tsx}',
+    './design-system/src/**/*.{ts,tsx}',
   ],
 } satisfies Config;

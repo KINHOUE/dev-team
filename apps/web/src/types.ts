@@ -96,6 +96,22 @@ export interface MonthDetail {
   categories: MonthCategoryStat[];
 }
 
+export interface RecentExpense {
+  id: string;
+  amountCents: number;
+  date: string;
+  note: string | null;
+  categoryId: string | null;
+  categoryName: string | null;
+  categoryIcon: string | null;
+}
+
+export interface UpcomingTask {
+  id: string;
+  title: string;
+  dueAt: string;
+}
+
 export interface Dashboard {
   month: string;
   currency: string;
@@ -107,4 +123,6 @@ export interface Dashboard {
   byCategory: CategoryStat[];
   months: MonthStat[];
   monthsDetails: MonthDetail[];
+  recentExpenses: RecentExpense[];
+  upcomingTasks: UpcomingTask[];
 }

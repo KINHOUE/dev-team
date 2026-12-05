@@ -1,22 +1,41 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ThemeProvider } from '@dev-team/design-system';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { checkUserNotifications } from './lib/api';
 import { getStoredTheme } from './lib/storage';
 import type { AppModule } from './types';
 import Header from './components/Header';
 import AuthScreen from './components/AuthScreen';
+import ResetPasswordScreen from './components/ResetPasswordScreen';
 import TodoScreen from './components/TodoScreen';
 import AppNav from './components/AppNav';
 import FinanceScreen from './screens/FinanceScreen';
 
 const MODULES: { id: AppModule; label: string }[] = [
   { id: 'finance', label: 'Finances' },
-  { id: 'tasks', label: 'Tâches' },
+  { id: 'tasks', label: 'Tâches (Objectifs)' },
 ];
 
 function Root() {
   const { user, loading, logout, changeCurrency } = useAuth();
   const [module, setModule] = useState<AppModule>('finance');
+
+  // Vérifie silencieusement les échéances au chargement (compense le cron quotidien).
+  useEffect(() => {
+    if (!user) return;
+    checkUserNotifications().catch(() => {});
+  }, [user]);
+
+  // Page de réinitialisation de mot de passe (accessible sans session).
+  if (window.location.pathname.startsWith('/reset-password')) {
+    return (
+      <div className="min-h-screen bg-background text-text">
+        <main className="mx-auto w-full max-w-2xl px-4 py-6">
+          <ResetPasswordScreen />
+        </main>
+      </div>
+    );
+  }
 
   if (loading) {
     return (

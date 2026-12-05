@@ -94,6 +94,20 @@ export function logout(): Promise<void> {
   return request<void>('/auth/logout', { method: 'POST' });
 }
 
+export function forgotPassword(email: string): Promise<{ message: string }> {
+  return request<{ message: string }>('/auth/forgot-password', {
+    method: 'POST',
+    body: { email },
+  });
+}
+
+export function resetPassword(token: string, password: string): Promise<{ message: string }> {
+  return request<{ message: string }>('/auth/reset-password', {
+    method: 'POST',
+    body: { token, password },
+  });
+}
+
 export function listTasks(): Promise<Task[]> {
   return request<Task[]>('/tasks');
 }
@@ -240,4 +254,49 @@ export function getDashboard(month: string): Promise<Dashboard> {
 
 export function updateCurrency(currency: string): Promise<{ user: User }> {
   return request<{ user: User }>('/auth/me', { method: 'PATCH', body: { currency } });
+}
+
+// ─────────────────────────── Notifications push ───────────────────────────
+
+export interface NotificationSubscriptionMeta {
+  id: string;
+  platform: string;
+  createdAt: string;
+}
+
+export interface SubscribeInput {
+  platform: 'web' | 'mobile';
+  endpoint?: string;
+  p256dh?: string;
+  auth?: string;
+  expoToken?: string;
+}
+
+export function subscribeNotifications(input: SubscribeInput): Promise<{ id: string }> {
+  return request<{ id: string }>('/notifications/subscriptions', {
+    method: 'POST',
+    body: input,
+  });
+}
+
+export function listNotificationSubscriptions(): Promise<NotificationSubscriptionMeta[]> {
+  return request<NotificationSubscriptionMeta[]>('/notifications/subscriptions');
+}
+
+export function deleteNotificationSubscription(id: string): Promise<void> {
+  return request<void>(`/notifications/subscriptions/${id}`, { method: 'DELETE' });
+}
+
+export function testNotification(): Promise<{ sent: number; failed: number; total: number }> {
+  return request<{ sent: number; failed: number; total: number }>('/notifications/test', {
+    method: 'POST',
+  });
+}
+
+// Déclenche la vérification des échéances de l'utilisateur courant (appelé au
+// chargement de l'app pour compenser la limite du cron quotidien Vercel).
+export function checkUserNotifications(): Promise<{ notified: number; failed: number }> {
+  return request<{ notified: number; failed: number }>('/notifications/check-user', {
+    method: 'POST',
+  });
 }

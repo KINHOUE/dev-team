@@ -1,56 +1,37 @@
 import { useState, type FormEvent } from 'react';
 import { Button, Card, Input } from '@dev-team/design-system';
 import { useAuth } from '../context/AuthContext';
-import { ApiError } from '../lib/api';
+import { ApiError, forgotPassword } from '../lib/api';
+import EyeIcon from './EyeIcon';
 
-function EyeIcon({ crossed }: { crossed: boolean }) {
-  return (
-    <svg
-      width="18"
-      height="18"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      {crossed ? (
-        <>
-          <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-          <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-          <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
-          <line x1="1" y1="1" x2="23" y2="23" />
-        </>
-      ) : (
-        <>
-          <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-          <circle cx="12" cy="12" r="3" />
-        </>
-      )}
-    </svg>
-  );
-}
+type Mode = 'login' | 'register' | 'forgot';
 
 export default function AuthScreen() {
   const { login, register } = useAuth();
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<Mode>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  const isForgot = mode === 'forgot';
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setError(null);
+    setNotice(null);
     setSubmitting(true);
     try {
       if (mode === 'login') {
         await login(email, password);
-      } else {
+      } else if (mode === 'register') {
         await register(email, password);
+      } else {
+        const { message } = await forgotPassword(email);
+        setNotice(message);
+        setPassword('');
       }
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Erreur inattendue');
@@ -59,23 +40,40 @@ export default function AuthScreen() {
     }
   };
 
+  const switchMode = (next: Mode) => {
+    setMode(next);
+    setError(null);
+    setNotice(null);
+  };
+
   return (
     <div className="mx-auto w-full max-w-sm">
       <Card padding="lg" className="flex flex-col gap-4">
         <div>
           <h2 className="text-xl font-semibold">
-            {mode === 'login' ? 'Connexion' : 'Inscription'}
+            {mode === 'login'
+              ? 'Connexion'
+              : mode === 'register'
+                ? 'Inscription'
+                : 'Mot de passe oublié'}
           </h2>
           <p className="text-sm text-text-muted">
             {mode === 'login'
               ? 'Accédez à vos finances et à vos tâches.'
-              : 'Créez votre compte pour commencer.'}
+              : mode === 'register'
+                ? 'Créez votre compte pour commencer.'
+                : 'Saisissez votre email : nous vous enverrons un lien de réinitialisation.'}
           </p>
         </div>
 
         {error && (
           <p className="text-sm text-danger" role="alert">
             {error}
+          </p>
+        )}
+        {notice && (
+          <p className="text-sm text-success" role="status">
+            {notice}
           </p>
         )}
 
@@ -90,45 +88,69 @@ export default function AuthScreen() {
             autoComplete="email"
             required
           />
-          <Input
-            id="password"
-            type={showPassword ? 'text' : 'password'}
-            label="Mot de passe"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="••••••••"
-            autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            required
-            trailing={
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
-                className="text-text-muted transition-colors hover:text-text"
-                tabIndex={-1}
-              >
-                <EyeIcon crossed={showPassword} />
-              </button>
-            }
-          />
+          {!isForgot && (
+            <Input
+              id="password"
+              type={showPassword ? 'text' : 'password'}
+              label="Mot de passe"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="••••••••"
+              autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+              required
+              trailing={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  title={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+                  className="text-text-muted transition-colors hover:text-text"
+                  tabIndex={-1}
+                >
+                  <EyeIcon crossed={showPassword} />
+                </button>
+              }
+            />
+          )}
+          {mode === 'login' && (
+            <button
+              type="button"
+              onClick={() => switchMode('forgot')}
+              className="self-end text-sm text-accent-muted hover:underline"
+            >
+              Mot de passe oublié ?
+            </button>
+          )}
           <Button type="submit" disabled={submitting} className="w-full">
-            {submitting ? '…' : mode === 'login' ? 'Se connecter' : "S'inscrire"}
+            {submitting
+              ? '…'
+              : mode === 'login'
+                ? 'Se connecter'
+                : mode === 'register'
+                  ? "S'inscrire"
+                  : 'Envoyer le lien'}
           </Button>
         </form>
 
-        <button
-          type="button"
-          onClick={() => {
-            setMode(mode === 'login' ? 'register' : 'login');
-            setError(null);
-          }}
-          className="self-start text-sm text-accent-muted hover:underline"
-        >
-          {mode === 'login'
-            ? "Pas de compte ? S'inscrire"
-            : 'Déjà un compte ? Se connecter'}
-        </button>
+        <div className="flex flex-col items-start gap-2">
+          {mode !== 'forgot' ? (
+            <button
+              type="button"
+              onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+              className="text-sm text-accent-muted hover:underline"
+            >
+              {mode === 'login' ? "Pas de compte ? S'inscrire" : 'Déjà un compte ? Se connecter'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="text-sm text-accent-muted hover:underline"
+            >
+              Retour à la connexion
+            </button>
+          )}
+        </div>
       </Card>
     </div>
   );
