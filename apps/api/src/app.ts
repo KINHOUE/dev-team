@@ -9,6 +9,7 @@ import expenseRouter from './routes/expense.routes';
 import budgetRouter from './routes/budget.routes';
 import forecastRouter from './routes/forecast.routes';
 import statsRouter from './routes/stats.routes';
+import notificationRouter from './routes/notification.routes';
 import { globalLimiter } from './middleware/rateLimit';
 import { csrfOriginCheck } from './middleware/csrf';
 import { errorHandler, notFound } from './middleware/error';
@@ -72,6 +73,7 @@ export function createApp() {
   app.use('/budgets', budgetRouter);
   app.use('/forecasts', forecastRouter);
   app.use('/stats', statsRouter);
+  app.use('/notifications', notificationRouter);
 
   app.use(notFound);
   app.use(errorHandler);

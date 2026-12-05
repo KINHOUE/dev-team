@@ -10,6 +10,17 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, 'JWT_SECRET doit faire au moins 16 caractères'),
   JWT_EXPIRES_IN: z.string().min(1).default('15m'),
   CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost:8081'),
+  // Clés VAPID (Web Push). Générées via `npx web-push generate-vapid-keys`.
+  VAPID_PUBLIC_KEY: z.string().default(''),
+  VAPID_PRIVATE_KEY: z.string().default(''),
+  VAPID_SUBJECT: z.string().default('mailto:admin@monbudget.app'),
+  // Secret partagé pour l'endpoint de vérification périodique (cron Vercel).
+  CRON_SECRET: z.string().default(''),
+  // Emails transactionnels (réinitialisation de mot de passe) via Resend.
+  RESEND_API_KEY: z.string().default(''),
+  RESEND_FROM: z.string().default('onboarding@resend.dev'),
+  // Origine du frontend web (pour construire le lien de réinitialisation).
+  WEB_ORIGIN: z.string().default('http://localhost:5173'),
 });
 
 const parsed = envSchema.safeParse(process.env);

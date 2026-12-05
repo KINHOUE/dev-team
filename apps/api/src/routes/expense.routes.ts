@@ -6,6 +6,7 @@ import { requireAuth } from '../middleware/auth';
 import { validate } from '../middleware/validate';
 import { createExpenseSchema, updateExpenseSchema } from '../schemas/finance.schema';
 import { MONTH_RE, monthBounds, parseExpenseDate } from '../lib/month';
+import { notifyBudgetOverrunOnExpense } from '../lib/notifications';
 
 const router = Router();
 
@@ -63,6 +64,10 @@ router.post('/', validate(createExpenseSchema), async (req, res, next) => {
       },
       include: { category: true },
     });
+
+    // Alerte de dépassement de budget (non bloquante : ne fait jamais échouer la création).
+    notifyBudgetOverrunOnExpense(userId, expense.date, expense.amountCents).catch(() => {});
+
     return res.status(201).json(expense);
   } catch (err) {
     return next(err);

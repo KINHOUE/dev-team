@@ -18,6 +18,7 @@ const skipOptions = (req: { method: string }) => isTest || req.method === 'OPTIO
  */
 const loginStore = new PrismaRateLimitStore(15 * 60 * 1000);
 const registerStore = new PrismaRateLimitStore(60 * 60 * 1000);
+const forgotPasswordStore = new PrismaRateLimitStore(60 * 60 * 1000);
 
 /** Limiteur global : freine les abus sur toute l'API. */
 export const globalLimiter = rateLimit({
@@ -54,4 +55,15 @@ export const registerLimiter = rateLimit({
   skip: skipOptions,
   store: registerStore,
   message: errorBody('Trop de créations de compte depuis cette adresse. Réessayez plus tard.'),
+});
+
+/** Mot de passe oublié : 5 demandes par heure et par IP (anti-spam). */
+export const forgotPasswordLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  limit: 5,
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  skip: skipOptions,
+  store: forgotPasswordStore,
+  message: errorBody('Trop de demandes de réinitialisation. Réessayez plus tard.'),
 });

@@ -1,9 +1,12 @@
 {
   "version": 2,
   "builds": [
-    { "src": "api/index.ts", "use": "@vercel/node" }
+    { "src": "api/index.ts", "use": "@vercel/node", "config": { "maxDuration": 60 } }
   ],
   "routes": [
     { "src": "/api/(.*)", "dest": "api/index.ts" }
+  ],
+  "crons": [
+    { "path": "/api/notifications/check", "schedule": "0 9 * * *" }
   ]
 }

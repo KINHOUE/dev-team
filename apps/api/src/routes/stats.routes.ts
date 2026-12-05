@@ -30,20 +30,32 @@ router.get('/dashboard', async (req, res, next) => {
     const months = lastMonths(6);
     const historyStart = monthBounds(months[0]).start;
 
-    const [user, categories, expenses, budgets, forecasts, history] = await Promise.all([
-      prisma.user.findUnique({ where: { id: userId }, select: { currency: true } }),
-      prisma.category.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
-      prisma.expense.findMany({
-        where: { userId, date: { gte: start, lt: end } },
-        select: { id: true, amountCents: true, categoryId: true },
-      }),
-      prisma.budget.findMany({ where: { userId, month } }),
-      prisma.forecast.findMany({ where: { userId, month } }),
-      prisma.expense.findMany({
-        where: { userId, date: { gte: historyStart, lt: end } },
-        select: { amountCents: true, date: true, categoryId: true },
-      }),
-    ]);
+    const [user, categories, expenses, budgets, forecasts, history, recentExpenses, upcomingTasks] =
+      await Promise.all([
+        prisma.user.findUnique({ where: { id: userId }, select: { currency: true } }),
+        prisma.category.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } }),
+        prisma.expense.findMany({
+          where: { userId, date: { gte: start, lt: end } },
+          select: { id: true, amountCents: true, categoryId: true },
+        }),
+        prisma.budget.findMany({ where: { userId, month } }),
+        prisma.forecast.findMany({ where: { userId, month } }),
+        prisma.expense.findMany({
+          where: { userId, date: { gte: historyStart, lt: end } },
+          select: { amountCents: true, date: true, categoryId: true },
+        }),
+        prisma.expense.findMany({
+          where: { userId },
+          orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+          take: 5,
+          include: { category: true },
+        }),
+        prisma.task.findMany({
+          where: { userId, done: false, dueAt: { gte: new Date() } },
+          orderBy: { dueAt: 'asc' },
+          take: 3,
+        }),
+      ]);
 
     const totalSpentCents = expenses.reduce((sum, e) => sum + e.amountCents, 0);
 
@@ -143,6 +155,20 @@ router.get('/dashboard', async (req, res, next) => {
       byCategory,
       months: monthlyHistory,
       monthsDetails,
+      recentExpenses: recentExpenses.map((e) => ({
+        id: e.id,
+        amountCents: e.amountCents,
+        date: e.date,
+        note: e.note,
+        categoryId: e.categoryId,
+        categoryName: e.category?.name ?? null,
+        categoryIcon: e.category?.icon ?? null,
+      })),
+      upcomingTasks: upcomingTasks.map((t) => ({
+        id: t.id,
+        title: t.title,
+        dueAt: t.dueAt,
+      })),
     });
   } catch (err) {
     return next(err);

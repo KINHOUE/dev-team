@@ -24,6 +24,8 @@ model User {
   expenses  Expense[]
   budgets   Budget[]
   forecasts Forecast[]
+  pushSubscriptions PushSubscription[]
+  passwordResetTokens PasswordResetToken[]
 }
 
 model Task {
@@ -31,6 +33,8 @@ model Task {
   title     String
   done      Boolean   @default(false)
   dueAt     DateTime?
+  dueNotifiedAt DateTime?
+  overdueNotifiedAt DateTime?
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   createdAt DateTime  @default(now())
@@ -107,6 +111,37 @@ model Forecast {
   updatedAt   DateTime  @updatedAt
 
   @@index([userId, month])
+}
+
+// Abonnements aux notifications push (web via VAPID, mobile via Expo).
+model PushSubscription {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // "web" (Web Push / VAPID) ou "mobile" (Expo)
+  platform  String
+  // Web Push : endpoint du navigateur + clés de chiffrement
+  endpoint  String?
+  p256dh    String?
+  auth      String?
+  // Mobile : jeton Expo Push
+  expoToken String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+// Jetons de réinitialisation de mot de passe (stockés hachés, jamais en clair).
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }
 
 // Store distribué du rate limiting : un compteur par clé (IP + bucket) avec
