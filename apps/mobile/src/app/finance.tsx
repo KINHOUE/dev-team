@@ -16,6 +16,8 @@ import { useTheme } from '../theme';
 import { Button } from '../components/Button';
 import { AppTabs } from '../components/AppTabs';
 import { ThemePicker } from '../components/ThemePicker';
+import { NotificationSettings } from '../components/NotificationSettings';
+import { ExpenseDetailsModal } from '../components/ExpenseDetailsModal';
 import * as api from '../api/finance';
 import type { Budget, Category, Dashboard, Expense, Forecast } from '../types';
 import {
@@ -51,6 +53,8 @@ export default function FinanceScreen() {
   const currency = user?.currency ?? 'XOF';
 
   const [tab, setTab] = useState<Tab>('overview');
+  const [chartMode, setChartMode] = useState<'global' | 'details'>('global');
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [month, setMonth] = useState(currentMonthKey());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -247,6 +251,68 @@ export default function FinanceScreen() {
   );
   const maxSpend = spendList.length > 0 ? spendList[0].spentCents : 1;
 
+  // Jauge de budget + budget/jour + tendance + dépassements (dashboard enrichi).
+  const budgetUsedPct =
+    dashboard && dashboard.budgetTotalCents && dashboard.budgetTotalCents > 0
+      ? Math.min(999, Math.round((dashboard.totalSpentCents / dashboard.budgetTotalCents) * 100))
+      : null;
+  const gaugeTone =
+    budgetUsedPct === null
+      ? null
+      : budgetUsedPct >= 100
+        ? 'danger'
+        : budgetUsedPct >= 80
+          ? 'warning'
+          : 'success';
+  const gaugeColor = gaugeTone === 'danger' ? t.danger : gaugeTone === 'warning' ? t.warning : t.success;
+
+  const nowD = new Date();
+  const [yyD, mmD] = month.split('-').map(Number);
+  const daysInMonthD = new Date(Date.UTC(yyD, mmD, 0)).getUTCDate();
+  const currentKeyD = `${nowD.getUTCFullYear()}-${String(nowD.getUTCMonth() + 1).padStart(2, '0')}`;
+  const daysLeftD = month === currentKeyD ? daysInMonthD - nowD.getUTCDate() + 1 : 0;
+  const perDayCents =
+    dashboard && dashboard.remainingCents !== null && daysLeftD > 0
+      ? Math.round(dashboard.remainingCents / daysLeftD)
+      : null;
+
+  let trendPct: number | null = null;
+  if (dashboard) {
+    const monthIdx = dashboard.months.findIndex((m) => m.month === month);
+    const prevSpent = monthIdx > 0 ? dashboard.months[monthIdx - 1].spentCents : null;
+    trendPct =
+      prevSpent !== null && prevSpent > 0
+        ? Math.round(((dashboard.totalSpentCents - prevSpent) / prevSpent) * 100)
+        : null;
+  }
+
+  const overruns = dashboard
+    ? dashboard.byCategory.filter((c) => c.budgetCents !== null && c.spentCents > c.budgetCents)
+    : [];
+
+  const budgetedCats = dashboard
+    ? dashboard.byCategory.filter((c) => c.budgetCents !== null)
+    : [];
+
+  // Totaux par catégorie sur l'historique (6 mois) — carte de fin de synthèse.
+  const categoryTotals = useMemo(() => {
+    const totals = new Map<string, { name: string; icon: string; value: number }>();
+    for (const detail of dashboard?.monthsDetails ?? []) {
+      for (const category of detail.categories) {
+        const previous = totals.get(category.name);
+        totals.set(category.name, {
+          name: category.name,
+          icon: category.icon,
+          value: (previous?.value ?? 0) + category.spentCents,
+        });
+      }
+    }
+    return [...totals.values()].sort((a, b) => b.value - a.value);
+  }, [dashboard]);
+  const maxCategoryTotal = categoryTotals.length > 0 ? categoryTotals[0].value : 1;
+  const globalMonths = dashboard ? dashboard.months.slice(-3) : [];
+  const maxGlobalMonth = Math.max(1, ...globalMonths.map((m) => m.spentCents));
+
   const inputStyle = {
     backgroundColor: t.surface,
     borderColor: t.border,
@@ -363,6 +429,39 @@ export default function FinanceScreen() {
                   ))}
                 </View>
 
+                {dashboard.budgetTotalCents !== null ? (
+                  <View style={cardStyle}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                      <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold }}>
+                        Utilisation du budget
+                      </Text>
+                      <Text style={{ color: gaugeColor, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold }}>
+                        {budgetUsedPct} %
+                      </Text>
+                    </View>
+                    <View style={{ height: 10, borderRadius: 5, backgroundColor: t.surfaceRaised, overflow: 'hidden' }}>
+                      <View
+                        style={{
+                          height: '100%',
+                          width: `${Math.min(100, budgetUsedPct ?? 0)}%`,
+                          backgroundColor: gaugeColor,
+                        }}
+                      />
+                    </View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: theme.space.xs }}>
+                      <Text style={{ color: t.textMuted, fontSize: 11 }}>
+                        {formatMoney(dashboard.totalSpentCents, currency)} dépensé
+                        {trendPct !== null ? ` · ${trendPct >= 0 ? '↑' : '↓'} ${Math.abs(trendPct)}% vs mois dernier` : ''}
+                      </Text>
+                      <Text style={{ color: t.textMuted, fontSize: 11 }}>
+                        {perDayCents !== null
+                          ? `≈ ${formatMoney(perDayCents, currency)}/jour restant`
+                          : formatMoney(dashboard.budgetTotalCents, currency)}
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+
                 <View style={cardStyle}>
                   <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold }}>
                     Répartition par catégorie
@@ -396,32 +495,212 @@ export default function FinanceScreen() {
                   )}
                 </View>
 
-                <View style={cardStyle}>
-                  <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold }}>
-                    Dépenses des 6 derniers mois
-                  </Text>
-                  <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space.xs, height: 110 }}>
-                    {dashboard.months.map((m) => {
-                      const max = Math.max(1, ...dashboard.months.map((x) => x.spentCents));
-                      const h = m.spentCents > 0 ? Math.max(6, (m.spentCents / max) * 90) : 3;
+                {budgetedCats.length > 0 ? (
+                  <View style={cardStyle}>
+                    <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold }}>
+                      Budget par catégorie
+                    </Text>
+                    {budgetedCats.map((c) => {
+                      const budget = c.budgetCents ?? 0;
+                      const ratio = budget > 0 ? (c.spentCents / budget) * 100 : 0;
+                      const over = c.spentCents > budget;
                       return (
-                        <View key={m.month} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
-                          <View
-                            style={{
-                              width: '100%',
-                              height: h,
-                              borderRadius: 4,
-                              backgroundColor: m.month === month ? t.accent : t.accentSoft,
-                            }}
-                          />
-                          <Text style={{ color: t.textMuted, fontSize: 10 }}>
-                            {monthShortLabel(m.month)}
-                          </Text>
+                        <View key={c.categoryId ?? c.name} style={{ gap: 4 }}>
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space.sm }}>
+                            <Text style={{ color: t.text, fontSize: theme.fontSizes.sm, flex: 1 }} numberOfLines={1}>
+                              {categoryEmoji(c.icon)} {c.name}
+                            </Text>
+                            <Text style={{ color: over ? t.danger : t.textMuted, fontSize: theme.fontSizes.sm }}>
+                              {formatMoney(c.spentCents, currency)} / {formatMoney(budget, currency)}
+                            </Text>
+                          </View>
+                          <View style={{ height: 8, borderRadius: 4, backgroundColor: t.surfaceRaised, overflow: 'hidden' }}>
+                            <View
+                              style={{
+                                height: '100%',
+                                width: `${Math.min(100, ratio)}%`,
+                                backgroundColor: over ? t.danger : t.accent,
+                              }}
+                            />
+                          </View>
                         </View>
                       );
                     })}
                   </View>
+                ) : null}
+
+                {dashboard.recentExpenses.length > 0 ? (
+                  <View style={cardStyle}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.sm }}>
+                      <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold, flex: 1 }}>
+                        Dépenses récentes
+                      </Text>
+                      <Pressable
+                        onPress={() => setDetailsOpen(true)}
+                        accessibilityRole="button"
+                        accessibilityLabel="Voir le détail des dépenses par catégorie"
+                        style={{
+                          paddingHorizontal: theme.space.sm,
+                          paddingVertical: 4,
+                          borderRadius: theme.radii.sm,
+                          borderWidth: 1,
+                          borderColor: t.border,
+                        }}
+                      >
+                        <Text style={{ color: t.textMuted, fontSize: theme.fontSizes.sm, fontWeight: theme.fontWeights.medium }}>
+                          Détails
+                        </Text>
+                      </Pressable>
+                    </View>
+                    {dashboard.recentExpenses.map((e) => (
+                      <View key={e.id} style={{ flexDirection: 'row', alignItems: 'center', gap: theme.space.sm }}>
+                        <Text style={{ fontSize: 16 }}>{categoryEmoji(e.categoryIcon ?? 'tag')}</Text>
+                        <Text style={{ color: t.text, fontSize: theme.fontSizes.sm, flex: 1 }} numberOfLines={1}>
+                          {e.categoryName ?? 'Sans catégorie'}
+                        </Text>
+                        <Text style={{ color: t.textMuted, fontSize: 11 }}>{formatDate(e.date)}</Text>
+                        <Text style={{ color: t.text, fontSize: theme.fontSizes.sm, fontWeight: theme.fontWeights.bold }}>
+                          −{formatMoney(e.amountCents, currency)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+                {overruns.length > 0 ? (
+                  <View style={cardStyle}>
+                    <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold }}>
+                      Dépassements par catégorie
+                    </Text>
+                    {overruns.map((c) => (
+                      <View key={c.categoryId ?? c.name} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space.sm }}>
+                        <Text style={{ color: t.text, fontSize: theme.fontSizes.sm, flex: 1 }} numberOfLines={1}>
+                          {categoryEmoji(c.icon)} {c.name}
+                        </Text>
+                        <Text style={{ color: t.danger, fontSize: theme.fontSizes.sm }}>
+                          +{formatMoney(c.spentCents - (c.budgetCents ?? 0), currency)}
+                        </Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                {dashboard.upcomingTasks.length > 0 ? (
+                  <View style={cardStyle}>
+                    <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold }}>
+                      Prochaines échéances
+                    </Text>
+                    {dashboard.upcomingTasks.map((task) => (
+                      <View key={task.id} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space.sm }}>
+                        <Text style={{ color: t.text, fontSize: theme.fontSizes.sm, flex: 1 }} numberOfLines={1}>
+                          {task.title}
+                        </Text>
+                        <Text style={{ color: t.textMuted, fontSize: theme.fontSizes.sm }}>{formatDate(task.dueAt)}</Text>
+                      </View>
+                    ))}
+                  </View>
+                ) : null}
+
+                <View style={cardStyle}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: theme.space.sm }}>
+                    <Text style={{ color: t.text, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.bold, flex: 1 }}>
+                      {chartMode === 'global' ? 'Dépenses des 3 derniers mois' : 'Dépenses par catégorie (6 mois)'}
+                    </Text>
+                    <View
+                      style={{
+                        flexDirection: 'row',
+                        gap: 2,
+                        borderWidth: 1,
+                        borderColor: t.border,
+                        borderRadius: theme.radii.md,
+                        padding: 2,
+                      }}
+                    >
+                      {(['global', 'details'] as const).map((mode) => {
+                        const active = chartMode === mode;
+                        return (
+                          <Pressable
+                            key={mode}
+                            onPress={() => setChartMode(mode)}
+                            accessibilityRole="button"
+                            accessibilityState={{ selected: active }}
+                            accessibilityLabel={mode === 'global' ? 'Vue globale' : 'Vue détails'}
+                            style={{
+                              paddingVertical: 4,
+                              paddingHorizontal: theme.space.sm,
+                              borderRadius: theme.radii.sm,
+                              backgroundColor: active ? t.accent : 'transparent',
+                            }}
+                          >
+                            <Text
+                              style={{
+                                color: active ? t.accentContrast : t.textMuted,
+                                fontSize: 11,
+                                fontWeight: theme.fontWeights.medium,
+                              }}
+                            >
+                              {mode === 'global' ? 'Globale' : 'Détails'}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  </View>
+
+                  {chartMode === 'global' ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: theme.space.xs, height: 110 }}>
+                      {globalMonths.map((m) => {
+                        const h = m.spentCents > 0 ? Math.max(6, (m.spentCents / maxGlobalMonth) * 90) : 3;
+                        return (
+                          <View key={m.month} style={{ flex: 1, alignItems: 'center', gap: 4 }}>
+                            <View
+                              style={{
+                                width: '100%',
+                                height: h,
+                                borderRadius: 4,
+                                backgroundColor: m.month === month ? t.accent : t.accentSoft,
+                              }}
+                            />
+                            <Text style={{ color: t.textMuted, fontSize: 10 }}>{monthShortLabel(m.month)}</Text>
+                          </View>
+                        );
+                      })}
+                    </View>
+                  ) : categoryTotals.length === 0 ? (
+                    <Text style={{ color: t.textMuted, fontSize: theme.fontSizes.sm }}>
+                      Aucune dépense sur les 6 derniers mois.
+                    </Text>
+                  ) : (
+                    categoryTotals.map((c) => (
+                      <View key={c.name} style={{ gap: 4 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: theme.space.sm }}>
+                          <Text style={{ color: t.text, fontSize: theme.fontSizes.sm, flex: 1 }} numberOfLines={1}>
+                            {categoryEmoji(c.icon)} {c.name}
+                          </Text>
+                          <Text style={{ color: t.textMuted, fontSize: theme.fontSizes.sm }}>
+                            {formatMoney(c.value, currency)}
+                          </Text>
+                        </View>
+                        <View style={{ height: 8, borderRadius: 4, backgroundColor: t.surfaceRaised, overflow: 'hidden' }}>
+                          <View
+                            style={{
+                              height: '100%',
+                              width: `${Math.max(4, (c.value / maxCategoryTotal) * 100)}%`,
+                              backgroundColor: t.accent,
+                            }}
+                          />
+                        </View>
+                      </View>
+                    ))
+                  )}
                 </View>
+
+                <ExpenseDetailsModal
+                  visible={detailsOpen}
+                  expenses={expenses}
+                  month={month}
+                  currency={currency}
+                  onClose={() => setDetailsOpen(false)}
+                />
               </View>
             ) : null}
 
@@ -740,6 +1019,7 @@ export default function FinanceScreen() {
                     );
                   })}
                 </View>
+                <NotificationSettings />
                 <Text style={{ color: t.textMuted, fontSize: 11 }}>
                   Les montants existants ne sont pas convertis — seule la devise d'affichage change.
                 </Text>

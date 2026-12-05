@@ -114,7 +114,7 @@ export default function TasksScreen() {
       <View style={{ padding: theme.space.md, gap: theme.space.md }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
           <Text style={{ color: t.text, fontSize: theme.fontSizes.xl, fontWeight: theme.fontWeights.bold }}>
-            Mes tâches
+            Mes tâches (Objectifs)
           </Text>
           <Pressable onPress={onLogout} accessibilityRole="button" accessibilityLabel="Se déconnecter">
             <Text style={{ color: t.accentMuted, fontSize: theme.fontSizes.base, fontWeight: theme.fontWeights.medium }}>

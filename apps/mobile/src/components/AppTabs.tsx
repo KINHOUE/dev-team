@@ -14,7 +14,7 @@ export function AppTabs({ active }: AppTabsProps) {
 
   const items = [
     { key: 'finance' as const, label: 'Finances', href: '/finance' as const },
-    { key: 'tasks' as const, label: 'Tâches', href: '/tasks' as const },
+    { key: 'tasks' as const, label: 'Tâches (Objectifs)', href: '/tasks' as const },
   ];
 
   return (

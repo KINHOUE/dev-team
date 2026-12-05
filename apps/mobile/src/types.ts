@@ -87,6 +87,20 @@ export interface Dashboard {
       spentCents: number;
     }[];
   }[];
+  recentExpenses: {
+    id: string;
+    amountCents: number;
+    date: string;
+    note: string | null;
+    categoryId: string | null;
+    categoryName: string | null;
+    categoryIcon: string | null;
+  }[];
+  upcomingTasks: {
+    id: string;
+    title: string;
+    dueAt: string;
+  }[];
 }
 
 export interface AuthResponse {

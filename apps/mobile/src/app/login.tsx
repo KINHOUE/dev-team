@@ -69,6 +69,9 @@ export default function LoginScreen() {
           autoComplete="password"
           placeholder="••••••••"
         />
+        <Link href="/forgot" style={{ color: t.accentMuted, textAlign: 'right' }}>
+          Mot de passe oublié ?
+        </Link>
         {error ? <Text style={{ color: t.danger, fontSize: theme.fontSizes.sm }}>{error}</Text> : null}
         <Button title="Se connecter" onPress={onSubmit} loading={submitting} />
         <Link href="/register" style={{ color: t.accentMuted, textAlign: 'center' }}>
