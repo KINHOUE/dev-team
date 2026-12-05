@@ -289,11 +289,14 @@ function PulseApp() {
               ) : (
                 <div className="flex items-end gap-2">
                   {WEEK.map((day, index) => {
-                    const ratio = Math.min(100, (day.value / 2200) * 100);
+                    // Échelle relative au maximum de la semaine : les écarts restent lisibles.
+                    const max = Math.max(...WEEK.map((entry) => entry.value));
+                    const ratio = Math.max(8, Math.round((day.value / max) * 80));
                     const over = day.value > day.target;
                     return (
                       <div key={`${day.day}-${index}`} className="flex flex-1 flex-col items-center gap-1">
-                        <div className="flex h-28 w-full items-end overflow-hidden rounded-md bg-surface-raised">
+                        <span className="text-[10px] tabular-nums text-text-muted">{day.value}</span>
+                        <div className="flex h-24 w-full items-end overflow-hidden rounded-md bg-surface-raised">
                           <div
                             className={over ? 'w-full rounded-t-md bg-warning transition-[height] duration-slow' : 'w-full rounded-t-md bg-accent transition-[height] duration-slow'}
                             style={{ height: `${ratio}%` }}
