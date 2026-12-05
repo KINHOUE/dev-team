@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <title>Relance auto</title>
+    <style>
+      :root {
+        --bg: #0f0f11;
+        --card: #17171a;
+        --line: #2a2a2f;
+        --text: #f4f4f5;
+        --muted: #a1a1aa;
+        --accent: #6d8bff;
+        --ok: #22c55e;
+      }
+      * { box-sizing: border-box; }
+      body {
+        width: 340px;
+        margin: 0;
+        padding: 14px;
+        background: var(--bg);
+        color: var(--text);
+        font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      }
+      h1 { font-size: 14px; margin: 0; letter-spacing: .01em; }
+      header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+      .switch { position: relative; width: 42px; height: 24px; flex: none; }
+      .switch input { opacity: 0; width: 0; height: 0; }
+      .track {
+        position: absolute; inset: 0; border-radius: 999px; background: #303036;
+        transition: background .18s ease; cursor: pointer;
+      }
+      .track::after {
+        content: ''; position: absolute; top: 3px; left: 3px; width: 18px; height: 18px;
+        border-radius: 50%; background: #fff; transition: transform .18s ease;
+      }
+      .switch input:checked + .track { background: var(--ok); }
+      .switch input:checked + .track::after { transform: translateX(18px); }
+      fieldset { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 12px; margin: 0 0 10px; }
+      legend { color: var(--muted); font-size: 11px; padding: 0 4px; text-transform: uppercase; letter-spacing: .06em; }
+      label { display: block; color: var(--muted); font-size: 11px; margin: 8px 0 4px; }
+      input[type='text'], input[type='number'], select {
+        width: 100%; padding: 8px 10px; border-radius: 9px; border: 1px solid var(--line);
+        background: var(--card); color: var(--text); font: inherit;
+      }
+      input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .row { display: flex; gap: 8px; align-items: end; }
+      .row > * { flex: 1; }
+      button {
+        font: inherit; cursor: pointer; border-radius: 9px; padding: 8px 10px;
+        border: 1px solid var(--line); background: var(--card); color: var(--text);
+      }
+      button:hover { border-color: #3d3d45; }
+      button.primary { background: var(--accent); border-color: var(--accent); color: #0b0b12; font-weight: 600; }
+      .page { display: flex; align-items: center; gap: 8px; }
+      .page span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+      .hint { color: var(--muted); font-size: 11px; margin-top: 6px; }
+      .status { display: flex; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 11px; }
+      .status b { color: var(--text); font-weight: 600; }
+      .hidden { display: none; }
+      .saved { color: var(--ok); font-size: 11px; opacity: 0; transition: opacity .2s ease; }
+      .saved.show { opacity: 1; }
+      #volumeValue { color: var(--text); }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Relance auto</h1>
+        <div class="hint" style="margin-top: 2px">Recharge jusqu'à la première tâche</div>
+      </div>
+      <label class="switch" title="Activer / désactiver">
+        <input type="checkbox" id="enabled" />
+        <span class="track"></span>
+      </label>
+    </header>
+
+    <fieldset>
+      <legend>Page surveillée</legend>
+      <div class="page">
+        <span id="targetLabel">Non configurée</span>
+        <button id="usePage">Utiliser cette page</button>
+      </div>
+      <div class="hint">La relance ne s'applique qu'à cette adresse (et ses sous-pages).</div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Détection</legend>
+      <label for="mode">Méthode</label>
+      <select id="mode">
+        <option value="selector">Un élément de la page (sélecteur CSS)</option>
+        <option value="text">Un texte visible</option>
+      </select>
+
+      <div id="selectorBlock">
+        <label for="selector">Sélecteur de la tâche</label>
+        <input type="text" id="selector" placeholder=".task-row, [data-task], #file-attente tr" />
+        <div class="hint">Présent = tâche disponible. Clic droit &gt; Inspecter pour le trouver.</div>
+      </div>
+
+      <div id="textBlock" class="hidden">
+        <label for="text">Texte à surveiller</label>
+        <input type="text" id="text" placeholder="Prendre la tâche" />
+        <div class="hint">Le texte doit être absent tant qu'il n'y a pas de tâche.</div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Relance</legend>
+      <div class="row">
+        <div>
+          <label for="intervalSec">Intervalle (s)</label>
+          <input type="number" id="intervalSec" min="3" max="3600" step="1" />
+        </div>
+        <div>
+          <label for="waitMs">Attente chargement (s)</label>
+          <input type="number" id="waitMs" min="1" max="30" step="1" />
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset>
+      <legend>Alerte sonore</legend>
+      <label for="sound">Son</label>
+      <div class="row">
+        <select id="sound">
+          <option value="chime">Carillon</option>
+          <option value="beep">Bips</option>
+          <option value="bell">Cloche</option>
+        </select>
+        <button id="testSound">Tester</button>
+      </div>
+      <label for="volume">Volume — <span id="volumeValue">80 %</span></label>
+      <input type="range" id="volume" min="10" max="100" step="5" style="width: 100%" />
+    </fieldset>
+
+    <div class="status">
+      <span>Rechargements : <b id="reloadCount">0</b></span>
+      <span id="lastAlert">Aucune alerte</span>
+    </div>
+    <div style="display: flex; gap: 8px; margin-top: 10px">
+      <button id="rearm" style="flex: 1">Réarmer l'alerte</button>
+      <span class="saved" id="saved">Enregistré</span>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

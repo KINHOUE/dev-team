@@ -1,0 +1,214 @@
+/**
+ * Relance auto — script de page.
+ *
+ * Cycle : la page se recharge à intervalle régulier tant qu'aucune tâche n'est
+ * détectée. Dès qu'une tâche apparaît : bannière + son + notification, et la
+ * relance s'arrête. La détection se fait par sélecteur CSS ou par texte.
+ */
+(() => {
+  'use strict';
+
+  const DEFAULTS = {
+    enabled: false,
+    intervalSec: 20,
+    waitMs: 4, // secondes
+    mode: 'selector',
+    selector: '',
+    text: '',
+    target: '',
+    sound: 'chime',
+    volume: 0.8,
+  };
+
+  const FLAG = 'ara:alertedAt';
+  const BANNER_ID = 'ara-banner';
+  const BADGE_ID = 'ara-badge';
+  const ALERT_MEMORY_MS = 10 * 60 * 1000;
+
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  const getConfig = () =>
+    new Promise((resolve) => chrome.storage.local.get(DEFAULTS, (cfg) => resolve(cfg)));
+
+  /** La page courante est-elle celle que l'utilisateur a configurée ? */
+  function matchesTarget(cfg) {
+    if (!cfg.target) return false; // rien de configuré : on ne fait rien
+    const here = location.origin + location.pathname;
+    return here.startsWith(cfg.target);
+  }
+
+  /** Cherche une tâche visible selon la configuration. */
+  function findTask(cfg) {
+    if (cfg.mode === 'text') {
+      const needle = (cfg.text || '').trim();
+      if (!needle) return null;
+      const haystack = document.body ? document.body.innerText || '' : '';
+      if (!haystack.toLowerCase().includes(needle.toLowerCase())) return null;
+      return { mode: 'text', label: needle, excerpt: needle };
+    }
+
+    const selector = (cfg.selector || '').trim();
+    if (!selector) return null;
+    let el = null;
+    try {
+      el = document.querySelector(selector);
+    } catch {
+      return { error: `Sélecteur invalide : ${selector}` };
+    }
+    if (!el) return null;
+    const excerpt = (el.innerText || el.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 140);
+    return { mode: 'selector', label: selector, excerpt };
+  }
+
+  /** Attend qu'une tâche apparaisse (les pages dynamiques chargent après coup). */
+  async function waitForTask(cfg) {
+    // waitMs est exprimé en secondes (comme dans le popup).
+    const deadline = Date.now() + Math.max(1, Number(cfg.waitMs) || 4) * 1000;
+    let last = null;
+    while (Date.now() < deadline) {
+      const task = findTask(cfg);
+      if (task && task.error) return task;
+      if (task) return task;
+      last = null;
+      await sleep(200);
+    }
+    return last;
+  }
+
+  function removeNodes() {
+    document.getElementById(BANNER_ID)?.remove();
+    document.getElementById(BADGE_ID)?.remove();
+  }
+
+  const cardBase = [
+    'position:fixed',
+    'z-index:2147483647',
+    'font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif',
+    'border-radius:14px',
+    'box-shadow:0 18px 44px -12px rgba(0,0,0,.45)',
+    'border:1px solid rgba(0,0,0,.12)',
+  ].join(';');
+
+  /** Bannière « tâche détectée », visible même si le son est coupé. */
+  function showBanner(task, tone = 'success') {
+    removeNodes();
+    const error = tone === 'error';
+    const banner = document.createElement('div');
+    banner.id = BANNER_ID;
+    banner.setAttribute('role', 'alert');
+    banner.style.cssText = `${cardBase};top:16px;right:16px;max-width:360px;background:${error ? '#8a2c2c' : '#0f7b4f'};color:#fff;padding:14px 16px;line-height:1.35`;
+    const title = document.createElement('div');
+    title.textContent = error ? '⚠️ Configuration à corriger' : '✅ Une tâche vient d’apparaître';
+    title.style.cssText = 'font-weight:700;font-size:14px;margin-bottom:6px';
+    const detail = document.createElement('div');
+    detail.textContent = task.excerpt || task.label;
+    detail.style.cssText = 'font-size:13px;opacity:.95;margin-bottom:10px;max-height:80px;overflow:auto';
+    const actions = document.createElement('div');
+    actions.style.cssText = 'display:flex;gap:8px';
+    const stop = document.createElement('button');
+    stop.textContent = error ? 'Ouvrir les réglages' : 'Arrêter la relance';
+    stop.style.cssText = 'all:unset;cursor:pointer;background:rgba(255,255,255,.18);padding:6px 10px;border-radius:8px;font-size:12px';
+    stop.onclick = () => {
+      if (error) {
+        banner.remove();
+        return;
+      }
+      chrome.storage.local.set({ enabled: false });
+      banner.remove();
+    };
+    const close = document.createElement('button');
+    close.textContent = 'Fermer';
+    close.style.cssText = 'all:unset;cursor:pointer;opacity:.8;padding:6px 10px;font-size:12px';
+    close.onclick = () => banner.remove();
+    actions.append(stop, close);
+    banner.append(title, detail, actions);
+    document.documentElement.appendChild(banner);
+  }
+
+  /** Pastille discrète pendant l'attente : compte à rebours + arrêt. */
+  function showBadge(seconds, reloads) {
+    removeNodes();
+    const badge = document.createElement('div');
+    badge.id = BADGE_ID;
+    badge.style.cssText = `${cardBase};bottom:16px;left:16px;background:rgba(17,17,19,.92);color:#f4f4f5;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:10px`;
+    const label = document.createElement('span');
+    label.textContent = `Relance dans ${seconds} s · ${reloads} rechargement${reloads > 1 ? 's' : ''}`;
+    const stop = document.createElement('button');
+    stop.textContent = 'Arrêter';
+    stop.style.cssText = 'all:unset;cursor:pointer;opacity:.75;text-decoration:underline';
+    stop.onclick = () => {
+      chrome.storage.local.set({ enabled: false });
+      badge.remove();
+    };
+    badge.append(label, stop);
+    document.documentElement.appendChild(badge);
+  }
+
+  function fireAlert(cfg, task) {
+    sessionStorage.setItem(FLAG, String(Date.now()));
+    showBanner(task);
+    chrome.runtime.sendMessage({
+      type: 'ARA_ALERT',
+      task,
+      sound: cfg.sound,
+      volume: cfg.volume,
+      pageTitle: document.title,
+      pageUrl: location.href,
+    });
+    chrome.storage.local.set({ lastAlertAt: Date.now(), lastAlertText: task.excerpt || task.label });
+  }
+
+  function scheduleReload(cfg, reloads) {
+    // Échéance fixe : même si le navigateur ralentit les minuteurs d'un onglet
+    // en arrière-plan, le rechargement se déclenche à l'heure demandée.
+    const endsAt = Date.now() + Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
+    showBadge(Math.ceil((endsAt - Date.now()) / 1000), reloads);
+    const tick = setInterval(() => {
+      const left = Math.ceil((endsAt - Date.now()) / 1000);
+      if (left <= 0) {
+        clearInterval(tick);
+        chrome.storage.local.get({ reloadCount: 0 }, (data) => {
+          chrome.storage.local.set({ reloadCount: (data.reloadCount || 0) + 1, lastReloadAt: Date.now() });
+        });
+        location.reload();
+        return;
+      }
+      showBadge(left, reloads);
+    }, 500);
+  }
+
+  async function main() {
+    const cfg = await getConfig();
+    if (!cfg.enabled) return;
+    if (!matchesTarget(cfg)) return;
+
+    const alreadyAlerted = Number(sessionStorage.getItem(FLAG) || 0);
+    const fresh = Date.now() - alreadyAlerted < ALERT_MEMORY_MS;
+
+    const task = await waitForTask(cfg);
+
+    if (task && task.error) {
+      showBanner({ excerpt: task.error, label: 'Erreur de configuration' }, 'error');
+      return;
+    }
+    if (task) {
+      if (!fresh) fireAlert(cfg, task);
+      else showBanner(task);
+      return;
+    }
+    if (fresh) {
+      // Alerte déjà donnée dans cet onglet : on ne relance plus.
+      return;
+    }
+
+    const { reloadCount = 0 } = await chrome.storage.local.get({ reloadCount: 0 });
+    scheduleReload(cfg, reloadCount);
+  }
+
+  // Une erreur silencieuse laisserait l'utilisateur devant une page qui ne
+  // bouge pas : on la remonte dans la console et dans le stockage.
+  main().catch((error) => {
+    console.warn('[relance-auto]', error);
+    chrome.storage.local.set({ lastError: String(error && error.message ? error.message : error) });
+  });
+})();

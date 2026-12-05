@@ -1,0 +1,150 @@
+/** Relance auto — interface de réglage. Chaque changement est enregistré aussitôt. */
+
+const DEFAULTS = {
+  enabled: false,
+  intervalSec: 20,
+  waitMs: 4,
+  mode: 'selector',
+  selector: '',
+  text: '',
+  target: '',
+  sound: 'chime',
+  volume: 0.8,
+  reloadCount: 0,
+  lastAlertAt: 0,
+  lastAlertText: '',
+};
+
+const $ = (id) => document.getElementById(id);
+
+const el = {
+  enabled: $('enabled'),
+  targetLabel: $('targetLabel'),
+  usePage: $('usePage'),
+  mode: $('mode'),
+  selectorBlock: $('selectorBlock'),
+  selector: $('selector'),
+  textBlock: $('textBlock'),
+  text: $('text'),
+  intervalSec: $('intervalSec'),
+  waitMs: $('waitMs'),
+  sound: $('sound'),
+  testSound: $('testSound'),
+  volume: $('volume'),
+  volumeValue: $('volumeValue'),
+  reloadCount: $('reloadCount'),
+  lastAlert: $('lastAlert'),
+  rearm: $('rearm'),
+  saved: $('saved'),
+};
+
+let config = { ...DEFAULTS };
+
+function flashSaved() {
+  el.saved.classList.add('show');
+  setTimeout(() => el.saved.classList.remove('show'), 1100);
+}
+
+function render() {
+  el.enabled.checked = Boolean(config.enabled);
+  el.targetLabel.textContent = config.target || 'Non configurée';
+  el.targetLabel.title = config.target || '';
+  el.mode.value = config.mode;
+  el.selector.value = config.selector;
+  el.text.value = config.text;
+  el.intervalSec.value = config.intervalSec;
+  el.waitMs.value = config.waitMs;
+  el.sound.value = config.sound;
+  el.volume.value = Math.round(config.volume * 100);
+  el.volumeValue.textContent = `${Math.round(config.volume * 100)} %`;
+  el.reloadCount.textContent = config.reloadCount || 0;
+  el.lastAlert.textContent = config.lastAlertAt
+    ? `Alerte : ${new Date(config.lastAlertAt).toLocaleTimeString('fr-FR')}`
+    : 'Aucune alerte';
+  el.selectorBlock.classList.toggle('hidden', config.mode !== 'selector');
+  el.textBlock.classList.toggle('hidden', config.mode === 'selector');
+}
+
+function save(patch, { reload = false } = {}) {
+  config = { ...config, ...patch };
+  chrome.storage.local.set(patch, () => {
+    flashSaved();
+    render();
+    if (reload) reloadActiveTab();
+  });
+}
+
+/** Recharge l'onglet courant pour appliquer la configuration tout de suite. */
+async function reloadActiveTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) chrome.tabs.reload(tab.id);
+}
+
+async function useCurrentPage() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.url) return;
+  let target = '';
+  try {
+    const url = new URL(tab.url);
+    target = url.origin + url.pathname.replace(/\/[^/]*\.[a-z0-9]+$/i, '/');
+  } catch {
+    target = tab.url;
+  }
+  save({ target }, { reload: true });
+}
+
+/** Efface le verrou d'alerte de l'onglet et remet les compteurs à zéro. */
+async function rearm() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) {
+    try {
+      await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: () => sessionStorage.removeItem('ara:alertedAt'),
+      });
+    } catch {
+      /* page non autorisée : on continue */
+    }
+  }
+  save({ lastAlertAt: 0, lastAlertText: '', reloadCount: 0 }, { reload: true });
+}
+
+el.enabled.addEventListener('change', () => save({ enabled: el.enabled.checked }, { reload: true }));
+el.mode.addEventListener('change', () => save({ mode: el.mode.value }, { reload: true }));
+el.selector.addEventListener('change', () => save({ selector: el.selector.value.trim() }, { reload: true }));
+el.text.addEventListener('change', () => save({ text: el.text.value.trim() }, { reload: true }));
+el.intervalSec.addEventListener('change', () =>
+  save({ intervalSec: Math.max(3, Number(el.intervalSec.value) || 20) }, { reload: true }),
+);
+el.waitMs.addEventListener('change', () =>
+  save({ waitMs: Math.max(1, Math.min(30, Number(el.waitMs.value) || 4)) }), 
+);
+el.sound.addEventListener('change', () => save({ sound: el.sound.value }));
+el.volume.addEventListener('input', () => {
+  el.volumeValue.textContent = `${el.volume.value} %`;
+  config.volume = Number(el.volume.value) / 100;
+});
+el.volume.addEventListener('change', () => save({ volume: Number(el.volume.value) / 100 }));
+el.usePage.addEventListener('click', useCurrentPage);
+el.rearm.addEventListener('click', rearm);
+el.testSound.addEventListener('click', () => {
+  chrome.runtime.sendMessage({
+    type: 'ARA_TEST_SOUND',
+    sound: el.sound.value,
+    volume: Number(el.volume.value) / 100,
+  });
+});
+
+chrome.storage.local.get(DEFAULTS, (data) => {
+  config = { ...DEFAULTS, ...data };
+  render();
+});
+
+// Rafraîchit le compteur pendant que le popup est ouvert.
+setInterval(() => {
+  chrome.storage.local.get({ reloadCount: 0, lastAlertAt: 0 }, (data) => {
+    config.reloadCount = data.reloadCount;
+    config.lastAlertAt = data.lastAlertAt;
+    render();
+  });
+}, 900);
