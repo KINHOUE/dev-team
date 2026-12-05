@@ -39,7 +39,10 @@ export default defineConfig({
       },
       injectManifest: {
         // Précache de l'app shell uniquement ; l'API (cross-origin) n'est jamais mise en cache.
+        // Les pages autonomes (galerie, démo) ne sont pas précachées : elles se rechargent
+        // toujours depuis le réseau, ce qui évite de servir une version périmée.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
+        globIgnores: ['design.html', 'demo.html'],
       },
       devOptions: {
         enabled: false,
@@ -51,10 +54,11 @@ export default defineConfig({
   },
   build: {
     rollupOptions: {
-      // Galerie du design system : page séparée, accessible sur /design.html.
+      // Pages séparées : galerie du design system (/design.html) et démo (/demo.html).
       input: {
         main: 'index.html',
         design: 'design.html',
+        demo: 'demo.html',
       },
     },
   },

@@ -96,7 +96,7 @@ function Shell() {
   const summary = summarizeContrast(checks);
 
   return (
-    <div className="min-h-screen bg-background px-4 py-6 text-text sm:px-8">
+    <div className="min-h-screen overflow-x-hidden bg-background px-4 py-6 text-text sm:px-8">
       <div className="mx-auto flex max-w-5xl flex-col gap-8">
         <header className="flex flex-col gap-3">
           <div className="flex flex-wrap items-end justify-between gap-3">

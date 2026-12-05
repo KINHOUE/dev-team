@@ -4,7 +4,7 @@ export interface ProgressProps {
   value: number;
   max?: number;
   label?: string;
-  tone?: 'accent' | 'success' | 'warning' | 'danger';
+  tone?: 'accent' | 'success' | 'warning' | 'danger' | 'info';
   size?: 'sm' | 'md';
   /** Affiche le pourcentage à droite du libellé. */
   showValue?: boolean;
@@ -15,6 +15,7 @@ const tones = {
   success: 'bg-success',
   warning: 'bg-warning',
   danger: 'bg-danger',
+  info: 'bg-info',
 } as const;
 
 const heights = { sm: 'h-1.5', md: 'h-2.5' } as const;
