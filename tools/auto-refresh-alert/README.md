@@ -44,7 +44,12 @@ Chrome / Chromium / Edge :
   *3 s*, *5 s*, *10 s*, ou *Rester jusqu'à la fin du traitement*.
 - **Garde d'activité** : si tu cliques, tapes ou fais défiler la page, le rechargement est reporté
   (la pastille affiche « Relance suspendue — vous utilisez la page ») et n'a lieu qu'après un délai de calme.
-  Objectif : ne jamais perdre une saisie en cours. Un dialogue ouvert (`.modal`, `[role="dialog"]`) bloque aussi la relance.
+  Objectif : ne jamais perdre une saisie en cours. Un dialogue **réellement affiché** (`.modal`, `[role="dialog"]`)
+  bloque aussi la relance — une modale seulement présente dans le DOM mais masquée ne bloque plus rien.
+- **Suspension plafonnée** : une suspension ne dure jamais indéfiniment. Au-delà de 2 minutes — et si tu n'es pas
+  en train de taper dans un champ — la page se recharge quand même. Une page surveillée ne peut pas rester figée.
+- **Chien de garde** : toutes les 5 s, l'extension vérifie que la boucle de relance est vivante ; si elle s'est
+  arrêtée (erreur, état incohérent), elle la relance sans intervention.
 - **Reprise sûre** : en mode « liste vide », la relance ne reprend que lorsque le message d'absence réapparaît.
   Ouvrir un document, ouvrir les filtres ou laisser un écran intermédiaire ne déclenche donc jamais de rechargement.
 - **Reprise 100 % automatique** (activée par défaut) : dès que la tâche disparaît — donc une fois traitée — la page se
@@ -105,7 +110,10 @@ Ouvrir le popup et regarder **Diagnostic** :
 | « Tester la détection » → 0 élément | le sélecteur ne correspond à rien sur la page actuelle |
 | « Tester la détection » → « message à surveiller vide » | le champ texte est vide : mettre « Aucune donnée » |
 | « Tester la détection » → sélecteur invalide | erreur de syntaxe CSS |
-| Dernière erreur non vide | le message exact est affiché tel quel |
+| « Dernière erreur » non vide | le message exact est affiché tel quel |
+| La pastille affiche « Relance suspendue — … » | la page a reçu une interaction récente, un dialogue est ouvert, ou le plafond de 2 min est atteint : rien à faire, la relance repart seule |
+| La pastille n'apparaît pas du tout | le script n'est pas actif sur cette page : « Utiliser cette page », puis recharger l'onglet (F5) |
+| Diagnostic → `reload.badgePresent: false` | la boucle de relance n'est pas lancée sur cet onglet : recharger l'onglet |
 | Le sélecteur trouve des éléments dans le **cadre principal** mais la page semble vide | le contenu utile est dans une **iframe** : c'est géré (les cadres rapportent au cadre principal), mais vérifier avec *Diagnostic de la page* |
 
 ### Applications à ancre (`#/route`)
@@ -118,8 +126,10 @@ quand l'application change de route. « Utiliser cette page » enregistre l'orig
 
 Bouton **Diagnostic de la page** : un panneau s'ouvre dans la page avec un JSON copiable —
 URL, page surveillée, sélecteur, nombre d'éléments trouvés, iframes (`src`, même origine ou non),
-comptages des balises candidates (`tr`, `[role="row"]`, `[class*="document"]`…) et 900 caractères du texte visible.
-C'est ce qu'il faut m'envoyer si la détection ne voit rien : il contient la réponse.
+comptages des balises candidates (`tr`, `[role="row"]`, `[class*="document"]`…), **lignes de données réelles**,
+**dialogues présents dans le DOM et réellement visibles**, **état de la relance** (`reload.blocker`,
+`reload.badgePresent`, dernier rechargement, dernière erreur) et 900 caractères du texte visible.
+C'est ce qu'il faut m'envoyer si la détection ou la relance ne fonctionne pas : il contient la réponse.
 
 Le panneau liste aussi des **suggestions** de sélecteurs (`.document`, `[ng-repeat*="document"]`, `tbody tr`,
 `[role="row"]`, `[class*="task"]`… avec le nombre d'éléments correspondants). Le popup affiche ces suggestions

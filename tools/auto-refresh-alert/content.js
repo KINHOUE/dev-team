@@ -4,6 +4,9 @@
  * Cycle : la page se recharge à intervalle régulier tant qu'aucune tâche n'est
  * détectée. Dès qu'une tâche apparaît : bannière + son + notification, et la
  * relance s'arrête. La détection se fait par sélecteur CSS ou par texte.
+ *
+ * Règle d'or : une page surveillée ne doit JAMAIS se figer. Toute suspension
+ * est temporaire, expliquée dans la pastille, et plafonnée (maxSuspendMs).
  */
 (() => {
   'use strict';
@@ -30,6 +33,10 @@
     bannerMs: 5000,
     /** Ne jamais recharger si la page a reçu une interaction dans ce délai (ms). */
     idleGuardMs: 20000,
+    /** Plafond de suspension : au-delà, on recharge quand même (sécurité). */
+    maxSuspendMs: 120000,
+    /** Plafond de la surveillance « tâche terminée » avant reprise du cycle (ms). */
+    watchMaxMs: 120000,
   };
 
   const FLAG = 'ara:alertedAt';
@@ -43,30 +50,95 @@
 
   /* ------------------------------------------------------ garde d'activité --- */
 
-  let lastActivityAt = Date.now();
+  /** 0 = aucune interaction depuis le chargement (le garde ne bloque pas la 1re relance). */
+  let lastActivityAt = 0;
   let frameActivityAt = 0;
 
   const markActivity = () => {
     lastActivityAt = Date.now();
   };
-  if (IS_TOP) {
-    for (const eventName of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'scroll']) {
-      window.addEventListener(eventName, markActivity, { capture: true, passive: true });
+  for (const eventName of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'scroll']) {
+    window.addEventListener(eventName, markActivity, { capture: true, passive: true });
+  }
+
+  /**
+   * Un élément est-il réellement affiché ? Les applications AngularJS gardent
+   * leurs gabarits de modales dans le DOM : `.modal-dialog` y est présent en
+   * permanence, hors écran ou masqué. Tester la seule présence du sélecteur
+   * bloquait donc le rechargement pour toujours (cause du gel de la relance).
+   */
+  function isOnScreen(el) {
+    if (!el || el.isConnected === false) return false;
+    try {
+      if (el.closest('[id^="ara-"]')) return false; // nos propres panneaux
+      if (el.closest('[hidden], [aria-hidden="true"]')) return false;
+      const rect = el.getBoundingClientRect();
+      if (!rect || rect.width < 2 || rect.height < 2) return false;
+      const height = window.innerHeight || 0;
+      const width = window.innerWidth || 0;
+      if (rect.bottom <= 0 || rect.right <= 0) return false;
+      if (height > 0 && rect.top >= height) return false;
+      if (width > 0 && rect.left >= width) return false;
+      const style = window.getComputedStyle(el);
+      if (!style) return true;
+      if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+      const opacity = style.opacity === '' || style.opacity === undefined ? 1 : Number(style.opacity);
+      if (opacity < 0.05) return false;
+      return true;
+    } catch {
+      return false;
     }
   }
 
-  /** Un dialogue ouvert ou une action récente : on ne recharge pas. */
-  function canReloadNow(cfg) {
+  const DIALOG_SELECTORS = [
+    '[role="dialog"]:not([hidden])',
+    'dialog[open]',
+    '.modal.show',
+    '.modal.in',
+    '.modal-dialog',
+    '.cdk-overlay-container .cdk-overlay-pane',
+  ];
+
+  /** Dialogue réellement visible dans la page (saisie en cours). */
+  function visibleDialog() {
+    for (const selector of DIALOG_SELECTORS) {
+      let elements = [];
+      try {
+        elements = [...document.querySelectorAll(selector)];
+      } catch {
+        continue;
+      }
+      const found = elements.find(isOnScreen);
+      if (found) return { selector, element: found };
+    }
+    return null;
+  }
+
+  /** L'utilisateur est-il en train de taper (on ne recharge jamais sous ses doigts) ? */
+  function isTypingTarget() {
+    const active = document.activeElement;
+    if (!active) return false;
+    const tag = active.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    return Boolean(active.isContentEditable);
+  }
+
+  /**
+   * Pourquoi la relance est-elle suspendue ? null = on peut recharger.
+   * Renvoie { reason, detail } pour l'affichage et le diagnostic.
+   */
+  function reloadBlocker(cfg) {
     const guard = Math.max(0, Number(cfg.idleGuardMs) || 0);
-    if (guard === 0) return true;
     const lastTouch = Math.max(lastActivityAt, frameActivityAt);
-    if (Date.now() - lastTouch < guard) return false;
-    // Fenêtre modale ou panneau de saisie ouvert dans la page.
-    const blocker = document.querySelector(
-      '[role="dialog"]:not([hidden]), dialog[open], .modal.show, .modal.in, .modal-dialog, .cdk-overlay-container .cdk-overlay-pane',
-    );
-    if (blocker) return false;
-    return true;
+    if (guard > 0 && lastTouch > 0) {
+      const sinceTouch = Date.now() - lastTouch;
+      if (sinceTouch < guard) {
+        return { reason: 'activity', detail: `interaction il y a ${Math.round(sinceTouch / 1000)} s` };
+      }
+    }
+    const dialog = visibleDialog();
+    if (dialog) return { reason: 'modal', detail: `fenêtre ouverte (${dialog.selector})` };
+    return null;
   }
 
   /** Rapport de la dernière iframe : la tâche peut vivre dans un cadre interne. */
@@ -79,6 +151,29 @@
       if (Number(data.activityAt)) frameActivityAt = Number(data.activityAt);
     });
   }
+
+  /** Cadre interne : rapporte son activité et la présence d'une tâche au cadre principal. */
+  function startFrameReporter(cfg) {
+    const post = () => {
+      let has = false;
+      let excerpt = '';
+      try {
+        const task = findTask(cfg);
+        has = Boolean(task && !task.error);
+        excerpt = (task && task.excerpt) || '';
+      } catch {
+        /* cadre illisible : on rapporte seulement l'activité */
+      }
+      try {
+        window.top.postMessage({ __araFrame: true, has, excerpt, activityAt: lastActivityAt }, '*');
+      } catch {
+        /* top inaccessible : rien à faire */
+      }
+    };
+    post();
+    setInterval(post, 2000);
+  }
+
   const LAST_TEXT = 'ara:lastAlertText';
   /** Route (ancre) où la tâche a été vue : on ne conclut rien depuis une autre vue. */
   let taskRoute = null;
@@ -87,7 +182,9 @@
   const BANNER_ID = 'ara-banner';
   let currentBannerMs = 5000; // mis à jour à chaque lecture de configuration
   const BADGE_ID = 'ara-badge';
-  const ALERT_MEMORY_MS = 10 * 60 * 1000;
+  /** Boucle de relance en cours et dernier battement de cœur (anti-gel). */
+  let activeLoop = null;
+  let heartbeatAt = 0;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -108,7 +205,6 @@
     }
   }
 
-  /** La page courante est-elle celle que l'utilisateur a configurée ? */
   /**
    * Vue courante : ancre (#/route des SPA AngularJS) + chemin.
    * Deux vues sont identiques si les ancres correspondent — ou, à défaut d'ancre
@@ -142,7 +238,6 @@
     }
   }
 
-  /** Cherche une tâche visible selon la configuration. */
   /**
    * Nombre de lignes de données réelles : une ligne doit contenir des cellules.
    * Cela exclut les lignes d'en-tête, les gabarits ng-repeat vides et les
@@ -167,14 +262,16 @@
     return (row.innerText || row.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 140);
   }
 
+  function bodyText() {
+    return document.body ? document.body.innerText || '' : '';
+  }
+
   function findTask(cfg) {
     // Mode « liste vide » : la tâche est là dès que le message d'absence disparaît.
     if (cfg.mode === 'absent') {
       const emptyLabel = (cfg.text || '').trim();
       if (!emptyLabel) return null;
-      const haystack = document.body ? document.body.innerText || '' : '';
-      const emptyVisible = haystack.toLowerCase().includes(emptyLabel.toLowerCase());
-      if (emptyVisible) return null;
+      if (bodyText().toLowerCase().includes(emptyLabel.toLowerCase())) return null;
       // Aucune ligne de données = on ne conclut rien (chargement, filtre ouvert,
       // mauvais onglet). Une tâche, c'est une ligne réelle dans le tableau.
       if (countDataRows() === 0) return null;
@@ -184,8 +281,7 @@
     if (cfg.mode === 'text') {
       const needle = (cfg.text || '').trim();
       if (!needle) return null;
-      const haystack = document.body ? document.body.innerText || '' : '';
-      if (!haystack.toLowerCase().includes(needle.toLowerCase())) return null;
+      if (!bodyText().toLowerCase().includes(needle.toLowerCase())) return null;
       return { mode: 'text', label: needle, excerpt: needle };
     }
 
@@ -217,15 +313,12 @@
   async function waitForTask(cfg) {
     // waitMs est exprimé en secondes (comme dans le popup).
     const deadline = Date.now() + Math.max(1, Number(cfg.waitMs) || 4) * 1000;
-    let last = null;
     while (Date.now() < deadline) {
       const task = detectTask(cfg);
-      if (task && task.error) return task;
       if (task) return task;
-      last = null;
       await sleep(200);
     }
-    return last;
+    return null;
   }
 
   function removeNodes() {
@@ -286,9 +379,10 @@
     if (lifetime > 0) setTimeout(() => banner.remove(), lifetime);
   }
 
-  /** Pastille immédiate : « Surveillance… » dès l'ouverture de la page. */
-  function showWaiting() {
-    removeBadge();
+  /** Crée la pastille une seule fois : elle est ensuite mise à jour sur place. */
+  function ensureBadge() {
+    const existing = document.getElementById(BADGE_ID);
+    if (existing) return existing;
     const badge = document.createElement('div');
     badge.id = BADGE_ID;
     badge.style.cssText = `${cardBase};bottom:16px;left:16px;background:rgba(17,17,19,.92);color:#f4f4f5;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:10px`;
@@ -303,37 +397,27 @@
     };
     badge.append(label, stop);
     document.documentElement.appendChild(badge);
+    return badge;
+  }
+
+  /** Pastille immédiate : « Surveillance… » dès l'ouverture de la page. */
+  function showWaiting() {
+    ensureBadge();
   }
 
   /** Pastille avec un texte libre (suspension, reprise). */
   function showWaitingMessage(text) {
-    const badge = document.getElementById(BADGE_ID);
-    if (badge && badge.firstElementChild) {
-      badge.firstElementChild.textContent = text;
-      return;
-    }
-    showWaiting();
-    const created = document.getElementById(BADGE_ID);
-    if (created && created.firstElementChild) created.firstElementChild.textContent = text;
+    const badge = ensureBadge();
+    if (badge.firstElementChild) badge.firstElementChild.textContent = text;
   }
 
-  /** Pastille discrète pendant l'attente : compte à rebours + arrêt. */
-  function showBadge(seconds, reloads) {
-    removeBadge();
-    const badge = document.createElement('div');
-    badge.id = BADGE_ID;
-    badge.style.cssText = `${cardBase};bottom:16px;left:16px;background:rgba(17,17,19,.92);color:#f4f4f5;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:10px`;
-    const label = document.createElement('span');
-    label.textContent = `Relance dans ${seconds} s · ${reloads} rechargement${reloads > 1 ? 's' : ''}`;
-    const stop = document.createElement('button');
-    stop.textContent = 'Arrêter';
-    stop.style.cssText = 'all:unset;cursor:pointer;opacity:.75;text-decoration:underline';
-    stop.onclick = () => {
-      chrome.storage.local.set({ enabled: false });
-      badge.remove();
-    };
-    badge.append(label, stop);
-    document.documentElement.appendChild(badge);
+  /** Pastille pendant l'attente : compte à rebours, raison de suspension, arrêt. */
+  function showBadge(seconds, reloads, note) {
+    const badge = ensureBadge();
+    if (badge.firstElementChild) {
+      badge.firstElementChild.textContent =
+        note || `Relance dans ${seconds} s · ${reloads} rechargement${reloads > 1 ? 's' : ''}`;
+    }
   }
 
   function fireAlert(cfg, task, options = {}) {
@@ -356,38 +440,72 @@
     sendStatus('alert', { text: task.excerpt || task.label });
   }
 
+  /** Rechargement effectif + compteur. */
+  function doReload() {
+    chrome.storage.local.get({ reloadCount: 0 }, (data) => {
+      chrome.storage.local.set({
+        reloadCount: (data.reloadCount || 0) + 1,
+        lastReloadAt: Date.now(),
+        statusReason: '',
+      });
+    });
+    location.reload();
+  }
+
+  /**
+   * Boucle de relance. Une suspension (activité, dialogue) est plafonnée :
+   * au-delà de maxSuspendMs — et si l'utilisateur ne tape pas — on recharge
+   * quand même, pour qu'une fausse détection ne gèle jamais la page.
+   */
   function scheduleReload(cfg, reloads) {
-    // Échéance fixe : même si le navigateur ralentit les minuteurs d'un onglet
-    // en arrière-plan, le rechargement se déclenche à l'heure demandée.
+    if (activeLoop) return; // une seule boucle
     sendStatus('waiting', { reloads });
-    let endsAt = Date.now() + Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
+    const intervalMs = Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
+    const capMs = Math.max(intervalMs, Number(cfg.maxSuspendMs) || 120000);
+    let endsAt = Date.now() + intervalMs;
+    let blockedSince = 0;
+    heartbeatAt = Date.now();
     showBadge(Math.ceil((endsAt - Date.now()) / 1000), reloads);
+
+    const stopLoop = () => {
+      clearInterval(tick);
+      activeLoop = null;
+    };
+
     const tick = setInterval(() => {
+      heartbeatAt = Date.now();
       // Détection continue : inutile d'attendre le rechargement pour voir la tâche.
       const early = detectTask(cfg);
       if (early) {
-        clearInterval(tick);
+        stopLoop();
         removeNodes();
         handleTask(cfg, early);
         return;
       }
       const left = Math.ceil((endsAt - Date.now()) / 1000);
-      if (left <= 0) {
-        if (!canReloadNow(cfg)) {
-          // Page en cours d'utilisation : on reporte au prochain créneau calme.
-          endsAt = Date.now() + 5000;
-          showWaitingMessage('Relance suspendue — vous utilisez la page');
-          return;
-        }
-        clearInterval(tick);
-        chrome.storage.local.get({ reloadCount: 0 }, (data) => {
-          chrome.storage.local.set({ reloadCount: (data.reloadCount || 0) + 1, lastReloadAt: Date.now() });
-        });
-        location.reload();
+      if (left > 0) {
+        showBadge(left, reloads);
         return;
       }
-      showBadge(left, reloads);
+      const blocker = reloadBlocker(cfg);
+      if (blocker) {
+        blockedSince = blockedSince || Date.now();
+        const suspended = Date.now() - blockedSince;
+        if (suspended < capMs || isTypingTarget()) {
+          endsAt = Date.now() + 3000;
+          const where = blocker.reason === 'modal' ? 'fenêtre ouverte' : 'vous utilisez la page';
+          showBadge(3, reloads, `Relance suspendue — ${where} (${Math.round(suspended / 1000)} s)`);
+          sendStatus('waiting', { reloads, reason: blocker.detail });
+          return;
+        }
+        // Plafond atteint : on repart quand même (la page ne doit jamais geler).
+        sendStatus('waiting', { reloads, reason: `plafond atteint (${blocker.detail})` });
+      }
+      stopLoop();
+      doReload();
     }, 500);
+
+    activeLoop = { tick };
   }
 
   /** Alerte une tâche : bandeau persistant, son, puis surveillance de la fin. */
@@ -425,25 +543,27 @@
     if (cfg.mode === 'absent') {
       const label = (cfg.text || '').trim().toLowerCase();
       if (!label) return false;
-      const body = document.body ? (document.body.innerText || '').toLowerCase() : '';
-      return body.includes(label);
+      return bodyText().toLowerCase().includes(label);
     }
     return !detectTask(cfg);
   }
 
   /**
    * Après une alerte, on ne relance plus la page : on surveille sur place la
-   * disparition de la tâche. Dès qu'elle est faite (2 relevés sans tâche),
-   * le décompte repart de zéro et la relance reprend automatiquement.
+   * disparition de la tâche. Dès qu'elle est faite, le décompte repart de zéro
+   * et la relance reprend automatiquement.
    */
   function watchCompletion(cfg) {
     if (watching) return; // une seule boucle à la fois
     watching = true;
     let misses = 0;
     let stopped = false;
+    let indeterminateSince = 0;
     const needed = Math.max(1, Number(cfg.resumeMisses) || 3);
+    const watchMaxMs = Math.max(30000, Number(cfg.watchMaxMs) || 120000);
     const timer = setInterval(async () => {
       if (stopped) return;
+      heartbeatAt = Date.now();
       const current = await getConfig();
       if (!current.enabled) {
         clearInterval(timer);
@@ -453,26 +573,33 @@
       // L'utilisateur a ouvert le document (autre route) : on ne conclut rien.
       if (taskRoute !== null && !sameRoute(taskRoute)) {
         misses = 0;
-        return;
-      }
-      const task = detectTask(current);
-      if (task) {
-        misses = 0;
-        const excerpt = task.excerpt || task.label || '';
-        if (excerpt && excerpt !== sessionStorage.getItem(LAST_TEXT)) {
-          // Une autre tâche est arrivée sans temps mort : nouvelle alerte.
-          sessionStorage.setItem(LAST_TEXT, excerpt);
-          chrome.storage.local.set({ reloadCount: 0 }, () => fireAlert(current, { ...task, excerpt }));
+        indeterminateSince = indeterminateSince || Date.now();
+      } else {
+        const task = detectTask(current);
+        if (task) {
+          misses = 0;
+          indeterminateSince = 0;
+          const excerpt = task.excerpt || task.label || '';
+          if (excerpt && excerpt !== sessionStorage.getItem(LAST_TEXT)) {
+            // Une autre tâche est arrivée sans temps mort : nouvelle alerte.
+            sessionStorage.setItem(LAST_TEXT, excerpt);
+            chrome.storage.local.set({ reloadCount: 0 }, () => fireAlert(current, { ...task, excerpt }));
+          }
+          return;
         }
-        return;
+        // Vue indéterminée (ni message vide, ni ligne) : on attend, on ne conclut pas.
+        if (completionConfirmed(current)) {
+          indeterminateSince = 0;
+          misses += 1;
+        } else {
+          misses = 0;
+          indeterminateSince = indeterminateSince || Date.now();
+        }
       }
-      // Vue indéterminée (ni message vide, ni ligne) : on attend, on ne conclut pas.
-      if (!completionConfirmed(current)) {
-        misses = 0;
-        return;
-      }
-      misses += 1;
+      // Trop longtemps sans conclusion (autre vue, écran figé) : on reprend le cycle.
+      if (indeterminateSince && Date.now() - indeterminateSince > watchMaxMs) misses = needed;
       if (misses < needed) return;
+
       stopped = true;
       watching = false;
       clearInterval(timer);
@@ -494,12 +621,12 @@
       if (current.reloadOnResume) {
         // On recharge dès que la page est redevenue calme : jamais en plein travail.
         const waitQuiet = () => {
-          if (!canReloadNow(current)) {
+          if (reloadBlocker(current) || isTypingTarget()) {
             showWaitingMessage('Tâche terminée — reprise dès que vous avez fini');
             setTimeout(waitQuiet, 1500);
             return;
           }
-          location.reload();
+          doReload();
         };
         setTimeout(waitQuiet, 800);
         return;
@@ -509,6 +636,27 @@
       const { reloadCount = 0 } = await chrome.storage.local.get({ reloadCount: 0 });
       scheduleReload(current, reloadCount);
     }, Math.max(500, Number(cfg.resumePollMs) || 2000));
+  }
+
+  /**
+   * Chien de garde : si la boucle de relance meurt (erreur, état incohérent) ou
+   * reste figée, on la relance. Dernier filet contre « la page ne s'actualise plus ».
+   */
+  function startWatchdog() {
+    setInterval(async () => {
+      const cfg = await getConfig();
+      if (!cfg.enabled || !matchesTarget(cfg)) return;
+      if (sessionStorage.getItem(FLAG)) return; // alerte en cours : on n'y touche pas
+      if (heartbeatAt && Date.now() - heartbeatAt < 15000) return; // boucle vivante
+      if (detectTask(cfg)) return; // une tâche est affichée : on ne recharge pas
+      if (reloadBlocker(cfg)) return; // page utilisée : le cycle s'en occupe
+      if (activeLoop) {
+        clearInterval(activeLoop.tick);
+        activeLoop = null;
+      }
+      const { reloadCount = 0 } = await chrome.storage.local.get({ reloadCount: 0 });
+      scheduleReload(cfg, reloadCount);
+    }, 5000);
   }
 
   async function main() {
@@ -525,6 +673,8 @@
       startFrameReporter(cfg);
       return;
     }
+    heartbeatAt = Date.now();
+    startWatchdog();
     sendStatus('waiting', { target: cfg.target });
     showWaiting();
 

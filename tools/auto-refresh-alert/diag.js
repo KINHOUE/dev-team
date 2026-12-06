@@ -1,7 +1,8 @@
 /**
  * Diagnostic de page — injecté depuis le popup.
- * Rassemble tout ce qu'il faut pour comprendre pourquoi une tâche n'est pas vue :
- * URL, page surveillée, sélecteur, iframes, comptages, extrait de texte.
+ * Rassemble tout ce qu'il faut pour comprendre pourquoi une tâche n'est pas vue
+ * ou pourquoi la relance ne part pas : URL, page surveillée, sélecteur, iframes,
+ * comptages, dialogues réellement visibles, état de la relance, extrait de texte.
  */
 (async () => {
   'use strict';
@@ -18,6 +19,14 @@
     intervalSec: 20,
     waitMs: 8,
     autoResume: true,
+    idleGuardMs: 20000,
+    maxSuspendMs: 120000,
+    status: 'idle',
+    statusReason: '',
+    reloadCount: 0,
+    lastReloadAt: 0,
+    lastAlertAt: 0,
+    lastError: '',
   };
 
   const count = (selector) => {
@@ -25,6 +34,28 @@
       return document.querySelectorAll(selector).length;
     } catch {
       return -1;
+    }
+  };
+
+  /** Même règle de visibilité que content.js : une modale masquée ne bloque rien. */
+  const isOnScreen = (el) => {
+    if (!el || el.isConnected === false) return false;
+    try {
+      if (el.closest('[id^="ara-"]')) return false;
+      if (el.closest('[hidden], [aria-hidden="true"]')) return false;
+      const rect = el.getBoundingClientRect();
+      if (!rect || rect.width < 2 || rect.height < 2) return false;
+      if (rect.bottom <= 0 || rect.right <= 0) return false;
+      if (window.innerHeight > 0 && rect.top >= window.innerHeight) return false;
+      if (window.innerWidth > 0 && rect.left >= window.innerWidth) return false;
+      const style = window.getComputedStyle(el);
+      if (!style) return true;
+      if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') return false;
+      const opacity = style.opacity === '' || style.opacity === undefined ? 1 : Number(style.opacity);
+      if (opacity < 0.05) return false;
+      return true;
+    } catch {
+      return false;
     }
   };
 
@@ -60,6 +91,31 @@
     '[class*="invoice"]': count('[class*="invoice"]'),
   };
 
+  // Lignes de données réelles (même règle que content.js).
+  const dataRows = [...document.querySelectorAll('tbody tr, [role="row"]')].filter((row) => {
+    if (row.closest('thead')) return false;
+    return row.querySelector('td, [role="gridcell"], [role="cell"]') !== null;
+  }).length;
+
+  // Dialogues : ce qui est présent dans le DOM, et ce qui est réellement affiché.
+  const DIALOG_SELECTORS = [
+    '[role="dialog"]:not([hidden])',
+    'dialog[open]',
+    '.modal.show',
+    '.modal.in',
+    '.modal-dialog',
+    '.cdk-overlay-container .cdk-overlay-pane',
+  ];
+  const dialogs = DIALOG_SELECTORS.map((selector) => {
+    let elements = [];
+    try {
+      elements = [...document.querySelectorAll(selector)];
+    } catch {
+      return { selector, count: -1, visible: 0 };
+    }
+    return { selector, count: elements.length, visible: elements.filter(isOnScreen).length };
+  }).filter((item) => item.count > 0);
+
   const buttons = [...document.querySelectorAll('button, [role="button"], a.button')]
     .map((el) => (el.innerText || '').trim().replace(/\s+/g, ' '))
     .filter(Boolean)
@@ -79,8 +135,6 @@
     '[class*="assigned"]',
     '[class*="invoice"]',
     '.list-group-item',
-    'tr[ng-repeat]',
-    'tbody tr',
     '[ng-click]',
   ];
   const suggestions = SUGGESTIONS.map((sel) => ({ selector: sel, count: count(sel) }))
@@ -94,6 +148,24 @@
     aucuneTache: text.includes('aucune tâche') || text.includes('aucune tache'),
     lignes: /\d+\s*lignes?/.test(text),
     chargement: text.includes('chargement') || text.includes('loading'),
+  };
+
+  // Pourquoi la relance ne part pas : mêmes règles que le script de page.
+  const visibleDialogs = dialogs.filter((item) => item.visible > 0);
+  const badgePresent = Boolean(document.getElementById('ara-badge'));
+  const reload = {
+    status: cfg.status,
+    statusReason: cfg.statusReason,
+    blocker: visibleDialogs.length ? `dialogue visible : ${visibleDialogs.map((d) => d.selector).join(', ')}` : '',
+    badgePresent,
+    intervalSec: cfg.intervalSec,
+    idleGuardMs: cfg.idleGuardMs,
+    maxSuspendMs: cfg.maxSuspendMs,
+    reloadCount: cfg.reloadCount,
+    lastReloadAt: cfg.lastReloadAt ? new Date(cfg.lastReloadAt).toISOString() : '',
+    lastAlertAt: cfg.lastAlertAt ? new Date(cfg.lastAlertAt).toISOString() : '',
+    lastError: cfg.lastError,
+    msSinceReload: cfg.lastReloadAt ? Date.now() - cfg.lastReloadAt : null,
   };
 
   if (cfg.mode === 'absent' && !(cfg.text || '').trim()) {
@@ -112,6 +184,9 @@
     frames: frameInfo,
     config: cfg,
     selectorCount: cfg.selector ? count(cfg.selector) : -1,
+    dataRows,
+    dialogs,
+    reload,
     candidates: Object.fromEntries(Object.entries(cand).filter(([, value]) => value > 0)),
     buttons,
     textSample: (document.body?.innerText || '').replace(/\s+/g, ' ').slice(0, 900),
@@ -143,6 +218,7 @@
   ].join(';');
 
   const json = JSON.stringify(diag, null, 1);
+  const okColor = (value) => (value ? '#22c55e' : '#f87171');
   panel.innerHTML = `
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
       <b style="font:600 13px system-ui">Diagnostic de la page</b>
@@ -151,9 +227,16 @@
         <button id="ara-diag-close" style="all:unset;cursor:pointer;padding:4px 8px;color:#a1a1aa;font:12px system-ui">✕</button>
       </span>
     </div>
+    <div style="color:#a1a1aa;margin-bottom:6px">
+      sélecteur : <b style="color:${okColor(diag.selectorCount > 0)}">${diag.selectorCount}</b>
+      élément(s) · lignes : <b style="color:${okColor(dataRows > 0)}">${dataRows}</b>
+      · iframes : <b>${frameInfo.length}</b> · ${diag.framework}
+    </div>
     <div style="color:#a1a1aa;margin-bottom:8px">
-      sélecteur : <b style="color:${diag.selectorCount > 0 ? '#22c55e' : '#f87171'}">${diag.selectorCount}</b>
-      élément(s) · iframes : <b>${frameInfo.length}</b> · ${diag.framework}
+      relance : <b style="color:${okColor(badgePresent)}">${badgePresent ? 'active sur cette page' : 'script absent'}</b>
+      · dialogues visibles : <b style="color:${okColor(visibleDialogs.length === 0)}">${visibleDialogs.length}</b>
+      ${reload.lastReloadAt ? ` · dernier rechargement : ${new Date(cfg.lastReloadAt).toLocaleTimeString('fr-FR')}` : ''}
+      ${reload.statusReason ? `<br>réserve : ${reload.statusReason}` : ''}
     </div>
     ${
       suggestions.length

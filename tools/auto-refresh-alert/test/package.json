@@ -1,0 +1,12 @@
+{
+  "name": "relance-auto-tests",
+  "private": true,
+  "version": "2.1.0",
+  "description": "Banc d'essai de l'extension Relance auto (jsdom)",
+  "scripts": {
+    "test": "node run-tests.js"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.1"
+  }
+}

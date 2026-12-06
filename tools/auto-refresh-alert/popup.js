@@ -17,6 +17,10 @@ const DEFAULTS = {
   status: 'idle',
   autoResume: true,
   idleGuardMs: 20000,
+  /** Plafond de suspension : au-delà, la relance repart même si un dialogue est ouvert. */
+  maxSuspendMs: 120000,
+  /** Plafond de la surveillance « tâche terminée » avant reprise du cycle. */
+  watchMaxMs: 120000,
   lastError: '',
   lastReloadAt: 0,
   statusReason: '',
@@ -84,6 +88,8 @@ function renderStatus() {
   let label = STATE_LABELS[state] || 'Inactif';
   if (state === 'idle' && config.statusReason === 'other-page') label = 'Autre page — relance en pause';
   if (state === 'idle' && config.statusReason === 'disabled') label = 'Désactivée';
+  // Suspension expliquée : activité dans la page, dialogue réellement ouvert, plafond.
+  if (state === 'waiting' && config.statusReason) label = `Relance suspendue — ${config.statusReason}`;
   el.stateText.textContent =
     state === 'alert' && config.lastAlertText ? `Tâche : ${config.lastAlertText.slice(0, 42)}` : label;
   el.stateChip.className = `state ${state}`;

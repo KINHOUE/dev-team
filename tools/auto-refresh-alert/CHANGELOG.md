@@ -1,5 +1,33 @@
 # Journal des versions
 
+## 2.1.0 — la relance ne se fige plus
+
+Correction du défaut signalé (« la page ne s'actualise plus automatiquement »), reproduit dans un banc
+d'essai jsdom reproduisant la page Conciliator :
+
+- **Cause racine** : les gabarits de modales AngularJS restent dans le DOM (`.modal-dialog` hors écran).
+  Le garde d'activité testait leur simple présence, donc le rechargement était refusé **pour toujours**,
+  sans aucune erreur visible. Seuls les dialogues **réellement affichés** (rect à l'écran, non masqués,
+  opacité > 0) bloquent maintenant la relance.
+- **Cause secondaire** : le garde comptait le chargement de la page comme une interaction, ce qui retardait
+  le premier rechargement de 20 s (intervalle 4 s → rechargement à 24 s). Le garde ne part plus que d'une
+  vraie action de l'utilisateur : le premier rechargement suit l'intervalle.
+- **Suspension plafonnée** (`maxSuspendMs`, 2 min) : au-delà, la relance repart même si un dialogue est
+  ouvert — sauf saisie en cours dans un champ.
+- **Chien de garde** : vérifie toutes les 5 s que la boucle tourne et la relance si elle s'est arrêtée.
+- **Surveillance de fin plafonnée** (`watchMaxMs`, 2 min) : un changement de route ou un écran indéterminé
+  ne peut plus bloquer la reprise du cycle.
+- **`startFrameReporter` manquant** : fonction appelée mais jamais définie (ReferenceError dans les iframes).
+  Implémentée : activité + présence de tâche rapportées au cadre principal.
+- **Pastille** mise à jour sur place (plus recréée deux fois par seconde) et **raison de la suspension
+  affichée** ; la pastille indique aussi la durée de la suspension.
+- **Diagnostic enrichi** : dialogues présents/visibles, `reload.blocker`, `reload.badgePresent`,
+  dernier rechargement, dernière erreur, lignes de données réelles.
+- **Popup** : bandeau d'état affichant la raison de la suspension.
+- **Banc d'essai** : jsdom, 5 scénarios (liste vide, modales masquées, modale ouverte, tâche présente,
+  plafond de suspension). Avant correction : 0 rechargement sur le scénario Conciliator ; après : 1
+  rechargement à 4,1 s.
+
 ## 2.0.0 — revue complète
 
 Corrections issues d'un audit du code et de 10 scénarios rejoués sur une réplique de Conciliator :
