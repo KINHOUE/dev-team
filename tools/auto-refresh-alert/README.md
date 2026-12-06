@@ -36,9 +36,12 @@ Chrome / Chromium / Edge :
   Un clic sur la notification ramène sur l'onglet (fenêtre remise au premier plan).
 - **Chaque détection remet le compteur à zéro** : les rechargements repartent de 0 pour la nouvelle tâche.
 - Une tâche **différente** de la précédente resonne, même si une alerte a déjà eu lieu dans l'onglet.
-- **Reprise automatique** (activée par défaut) : quand la tâche disparaît — donc quand elle est terminée — la page se remet
-  à se recharger toute seule, après un message « Tâche terminée — relance reprise ». Pour l'arrêter vraiment,
-  décocher cette option ou couper l'interrupteur.
+- **La bannière reste affichée** tant que la page n'a pas été rechargée : elle ne disparaît plus au bout d'une seconde,
+  elle accompagne le traitement de la tâche.
+- **Reprise 100 % automatique** (activée par défaut) : dès que la tâche disparaît — donc une fois traitée — la page se
+  recharge d'elle-même, sans clic, et le cycle repart de zéro. La bannière disparaît avec le rechargement.
+- **Détection continue** : la page est scrutée chaque seconde, même pendant le compte à rebours. Une tâche qui apparaît
+  entre deux rechargements déclenche l'alerte immédiatement, sans attendre l'échéance.
 - Un bandeau en haut du popup indique l'état en direct : *En attente d'une tâche* ou *Tâche détectée*.
 
 ## Réglages
@@ -50,7 +53,8 @@ Chrome / Chromium / Edge :
 | Son | Carillon (accord montant), Bips, Cloche — volume réglable |
 | Page surveillée | Préfixe d'URL ; l'extension ne fait rien ailleurs |
 | Viser un élément | Sélection par clic dans la page (survol encadré, Échap pour annuler) |
-| Reprendre automatiquement | Relance la page dès que la tâche n'est plus visible (tâche terminée) |
+| Reprendre automatiquement | Recharge la page dès que la tâche n'est plus visible (tâche terminée) |
+| Seuil de fin | Nombre de relevés sans tâche avant de considérer qu'elle est traitée (3 par défaut, soit ~6 s) |
 | Tester la détection | Indique combien d'éléments le sélecteur attrape sur la page ouverte |
 | Diagnostic | Version, dernier rechargement, dernière alerte, dernière erreur, bouton *Recharger* |
 | Diagnostic de la page | Ouvre un panneau dans la page : URL, iframes, comptage du sélecteur, éléments candidats, extrait de texte (bouton *Copier*) |
@@ -73,6 +77,8 @@ Remplacer les fichiers du dossier installé (ou re-décompresser l'archive par-d
   et les iframes du même site déclenchent bien la surveillance.
 - L'échéance de rechargement est calculée sur un horodatage fixe : le compte à rebours reste juste
   même si l'onglet est en arrière-plan.
+- Après une alerte, la disparition de la tâche doit être confirmée sur plusieurs relevés (`resumeMisses`, 3 par défaut)
+  pour éviter qu'un simple rafraîchissement de la liste soit pris pour une tâche terminée.
 - Le sélecteur visuel remonte du point cliqué jusqu'au premier élément portant un id, un attribut de test
   ou une classe stable, puis vérifie que le sélecteur correspond à un nombre raisonnable d'éléments.
 - Un sélecteur invalide affiche une bannière rouge et écrit `lastError` dans le stockage (aucun échec silencieux).

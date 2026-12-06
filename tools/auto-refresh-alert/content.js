@@ -22,6 +22,10 @@
     autoResume: true,
     /** Fréquence de surveillance de la page après une alerte (ms). */
     resumePollMs: 2000,
+    /** Relevés consécutifs sans tâche avant de considérer qu'elle est terminée. */
+    resumeMisses: 3,
+    /** Recharger la page dès que la tâche est terminée (sinon attendre l'intervalle). */
+    reloadOnResume: true,
   };
 
   const FLAG = 'ara:alertedAt';
@@ -177,6 +181,25 @@
     document.documentElement.appendChild(banner);
   }
 
+  /** Pastille immédiate : « Surveillance… » dès l'ouverture de la page. */
+  function showWaiting() {
+    removeNodes();
+    const badge = document.createElement('div');
+    badge.id = BADGE_ID;
+    badge.style.cssText = `${cardBase};bottom:16px;left:16px;background:rgba(17,17,19,.92);color:#f4f4f5;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:10px`;
+    const label = document.createElement('span');
+    label.textContent = 'Surveillance en cours…';
+    const stop = document.createElement('button');
+    stop.textContent = 'Arrêter';
+    stop.style.cssText = 'all:unset;cursor:pointer;opacity:.75;text-decoration:underline';
+    stop.onclick = () => {
+      chrome.storage.local.set({ enabled: false });
+      badge.remove();
+    };
+    badge.append(label, stop);
+    document.documentElement.appendChild(badge);
+  }
+
   /** Pastille discrète pendant l'attente : compte à rebours + arrêt. */
   function showBadge(seconds, reloads) {
     removeNodes();
@@ -218,6 +241,14 @@
     const endsAt = Date.now() + Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
     showBadge(Math.ceil((endsAt - Date.now()) / 1000), reloads);
     const tick = setInterval(() => {
+      // Détection continue : inutile d'attendre le rechargement pour voir la tâche.
+      const early = detectTask(cfg);
+      if (early) {
+        clearInterval(tick);
+        removeNodes();
+        handleTask(cfg, early);
+        return;
+      }
       const left = Math.ceil((endsAt - Date.now()) / 1000);
       if (left <= 0) {
         clearInterval(tick);
@@ -231,6 +262,24 @@
     }, 500);
   }
 
+  /** Alerte une tâche : bandeau persistant, son, puis surveillance de la fin. */
+  function handleTask(cfg, task) {
+    const excerpt = task.excerpt || task.label || '';
+    const previous = sessionStorage.getItem(LAST_TEXT);
+    if (previous !== excerpt) {
+      // Nouvelle tâche : nouveau cycle, donc compteur à zéro et sonnerie.
+      chrome.storage.local.set({ reloadCount: 0 }, () => {
+        fireAlert(cfg, { ...task, excerpt });
+        sessionStorage.setItem(LAST_TEXT, excerpt);
+        sessionStorage.setItem(FLAG, String(Date.now()));
+      });
+    } else {
+      showBanner(task);
+      sessionStorage.setItem(FLAG, String(Date.now()));
+    }
+    if (cfg.autoResume) watchCompletion(cfg);
+  }
+
   /**
    * Après une alerte, on ne relance plus la page : on surveille sur place la
    * disparition de la tâche. Dès qu'elle est faite (2 relevés sans tâche),
@@ -239,6 +288,7 @@
   function watchCompletion(cfg) {
     let misses = 0;
     let stopped = false;
+    const needed = Math.max(1, Number(cfg.resumeMisses) || 3);
     const timer = setInterval(async () => {
       if (stopped) return;
       const current = await getConfig();
@@ -258,43 +308,34 @@
         return;
       }
       misses += 1;
-      if (misses < 2) return;
+      if (misses < needed) return;
       stopped = true;
       clearInterval(timer);
       sessionStorage.removeItem(FLAG);
       sessionStorage.removeItem(LAST_TEXT);
       chrome.storage.local.set(
         { reloadCount: 0, status: 'waiting', lastAlertAt: 0, lastAlertText: '' },
-        () => {
-          sendStatus('waiting', { reloads: 0 });
-        },
+        () => sendStatus('waiting', { reloads: 0 }),
       );
-      removeNodes();
+
+      // La bannière reste affichée : elle disparaît avec le rechargement.
       const toast = document.createElement('div');
-      toast.textContent = '✅ Tâche terminée — relance reprise';
-      toast.style.cssText = `${cardBase};top:16px;right:16px;background:#1f2430;color:#fff;padding:12px 16px;font-size:13px`;
+      toast.textContent = current.reloadOnResume
+        ? '✅ Tâche terminée — rechargement…'
+        : '✅ Tâche terminée — relance reprise';
+      toast.style.cssText = `${cardBase};top:16px;right:16px;background:#1f2430;color:#fff;padding:12px 16px;font-size:13px;z-index:2147483646`;
       document.documentElement.appendChild(toast);
+
+      if (current.reloadOnResume) {
+        // On recharge tout de suite : la page repart propre, le cycle reprend seul.
+        setTimeout(() => location.reload(), 800);
+        return;
+      }
+      removeNodes();
       setTimeout(() => toast.remove(), 3200);
       const { reloadCount = 0 } = await chrome.storage.local.get({ reloadCount: 0 });
       scheduleReload(current, reloadCount);
     }, Math.max(500, Number(cfg.resumePollMs) || 2000));
-  }
-
-  /** Dans une iframe : on se contente de rapporter la présence d'une tâche. */
-  function startFrameReporter(cfg) {
-    const report = () => {
-      const task = findTask(cfg);
-      try {
-        parent.postMessage(
-          { __araFrame: true, has: Boolean(task), excerpt: task ? task.excerpt || task.label : '' },
-          '*',
-        );
-      } catch {
-        /* cadre isolé : ignoré */
-      }
-    };
-    report();
-    setInterval(report, 1500);
   }
 
   async function main() {
@@ -312,6 +353,7 @@
       return;
     }
     sendStatus('waiting', { target: cfg.target });
+    showWaiting();
 
     const task = await waitForTask(cfg);
 
@@ -321,21 +363,7 @@
     }
 
     if (task) {
-      const excerpt = task.excerpt || task.label || '';
-      const previous = sessionStorage.getItem(LAST_TEXT);
-      // Nouvelle tâche (texte différent) → on resonne, même si une alerte a déjà eu lieu.
-      if (previous !== excerpt) {
-        // Chaque détection remet le décompte à zéro : nouveau cycle.
-        chrome.storage.local.set({ reloadCount: 0 }, () => {
-          fireAlert(cfg, { ...task, excerpt });
-          sessionStorage.setItem(LAST_TEXT, excerpt);
-          sessionStorage.setItem(FLAG, String(Date.now()));
-        });
-      } else {
-        showBanner(task);
-        sessionStorage.setItem(FLAG, String(Date.now()));
-      }
-      if (cfg.autoResume) watchCompletion(cfg);
+      handleTask(cfg, task);
       return;
     }
 
