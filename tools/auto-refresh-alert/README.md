@@ -36,8 +36,8 @@ Chrome / Chromium / Edge :
   Un clic sur la notification ramène sur l'onglet (fenêtre remise au premier plan).
 - **Chaque détection remet le compteur à zéro** : les rechargements repartent de 0 pour la nouvelle tâche.
 - Une tâche **différente** de la précédente resonne, même si une alerte a déjà eu lieu dans l'onglet.
-- **La bannière reste affichée** tant que la page n'a pas été rechargée : elle ne disparaît plus au bout d'une seconde,
-  elle accompagne le traitement de la tâche.
+- **La bannière est temporaire** (5 s par défaut) et réglable : *Aucune* (son + notification seulement),
+  *3 s*, *5 s*, *10 s*, ou *Rester jusqu'à la fin du traitement*.
 - **Reprise 100 % automatique** (activée par défaut) : dès que la tâche disparaît — donc une fois traitée — la page se
   recharge d'elle-même, sans clic, et le cycle repart de zéro. La bannière disparaît avec le rechargement.
 - **Détection continue** : la page est scrutée chaque seconde, même pendant le compte à rebours. Une tâche qui apparaît
@@ -51,6 +51,7 @@ Chrome / Chromium / Edge :
 | Intervalle | Délai entre deux rechargements (min. 3 s) |
 | Attente chargement | Temps accordé à la page pour afficher la tâche après un rechargement |
 | Son | Carillon (accord montant), Bips, Cloche — volume réglable |
+| Bannière | Aucune / 3 s / 5 s / 10 s / permanente — durée d'affichage dans la page |
 | Page surveillée | Préfixe d'URL ; l'extension ne fait rien ailleurs |
 | Viser un élément | Sélection par clic dans la page (survol encadré, Échap pour annuler) |
 | Reprendre automatiquement | Recharge la page dès que la tâche n'est plus visible (tâche terminée) |

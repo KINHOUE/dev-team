@@ -169,6 +169,14 @@
         </select>
         <button id="testSound">Tester</button>
       </div>
+      <label for="bannerMs">Bannière dans la page</label>
+      <select id="bannerMs">
+        <option value="0">Aucune (son + notification seulement)</option>
+        <option value="3000">3 secondes</option>
+        <option value="5000">5 secondes</option>
+        <option value="10000">10 secondes</option>
+        <option value="-1">Rester jusqu'à la fin du traitement</option>
+      </select>
       <label for="volume">Volume — <span id="volumeValue">80 %</span></label>
       <input type="range" id="volume" min="10" max="100" step="5" style="width: 100%" />
     </fieldset>

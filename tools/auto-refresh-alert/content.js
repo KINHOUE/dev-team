@@ -26,6 +26,8 @@
     resumeMisses: 3,
     /** Recharger la page dès que la tâche est terminée (sinon attendre l'intervalle). */
     reloadOnResume: true,
+    /** Bannière de détection : -1 permanente, 0 aucune, sinon durée en ms. */
+    bannerMs: 5000,
   };
 
   const FLAG = 'ara:alertedAt';
@@ -48,13 +50,19 @@
   }
   const LAST_TEXT = 'ara:lastAlertText';
   const BANNER_ID = 'ara-banner';
+  let currentBannerMs = 5000; // mis à jour à chaque lecture de configuration
   const BADGE_ID = 'ara-badge';
   const ALERT_MEMORY_MS = 10 * 60 * 1000;
 
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const getConfig = () =>
-    new Promise((resolve) => chrome.storage.local.get(DEFAULTS, (cfg) => resolve(cfg)));
+    new Promise((resolve) =>
+      chrome.storage.local.get(DEFAULTS, (cfg) => {
+        currentBannerMs = Number.isFinite(Number(cfg.bannerMs)) ? Number(cfg.bannerMs) : 5000;
+        resolve(cfg);
+      }),
+    );
 
   /** Prévient le service worker pour l'icône (badge) et le popup (statut live). */
   function sendStatus(state, extra = {}) {
@@ -147,6 +155,8 @@
 
   /** Bannière « tâche détectée », visible même si le son est coupé. */
   function showBanner(task, tone = 'success') {
+    const lifetime = Number(currentBannerMs);
+    if (lifetime === 0) return; // bannière désactivée
     removeNodes();
     const error = tone === 'error';
     const banner = document.createElement('div');
@@ -179,6 +189,7 @@
     actions.append(stop, close);
     banner.append(title, detail, actions);
     document.documentElement.appendChild(banner);
+    if (lifetime > 0) setTimeout(() => banner.remove(), lifetime);
   }
 
   /** Pastille immédiate : « Surveillance… » dès l'ouverture de la page. */

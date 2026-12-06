@@ -10,6 +10,7 @@ const DEFAULTS = {
   target: '',
   sound: 'chime',
   volume: 0.8,
+  bannerMs: 5000,
   reloadCount: 0,
   lastAlertAt: 0,
   lastAlertText: '',
@@ -37,6 +38,7 @@ const el = {
   waitMs: $('waitMs'),
   sound: $('sound'),
   testSound: $('testSound'),
+  bannerMs: $('bannerMs'),
   volume: $('volume'),
   volumeValue: $('volumeValue'),
   reloadCount: $('reloadCount'),
@@ -93,6 +95,7 @@ function render() {
   el.intervalSec.value = config.intervalSec;
   el.waitMs.value = config.waitMs;
   el.sound.value = config.sound;
+  el.bannerMs.value = String(config.bannerMs ?? 5000);
   el.volume.value = Math.round(config.volume * 100);
   el.volumeValue.textContent = `${Math.round(config.volume * 100)} %`;
   el.reloadCount.textContent = config.reloadCount || 0;
@@ -193,6 +196,7 @@ el.waitMs.addEventListener('change', () =>
   save({ waitMs: Math.max(1, Math.min(30, Number(el.waitMs.value) || 4)) }), 
 );
 el.sound.addEventListener('change', () => save({ sound: el.sound.value }));
+el.bannerMs.addEventListener('change', () => save({ bannerMs: Number(el.bannerMs.value) }));
 el.volume.addEventListener('input', () => {
   el.volumeValue.textContent = `${el.volume.value} %`;
   config.volume = Number(el.volume.value) / 100;
