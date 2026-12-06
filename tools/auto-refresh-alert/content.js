@@ -28,6 +28,8 @@
     reloadOnResume: true,
     /** Bannière de détection : -1 permanente, 0 aucune, sinon durée en ms. */
     bannerMs: 5000,
+    /** Ne jamais recharger si la page a reçu une interaction dans ce délai (ms). */
+    idleGuardMs: 20000,
   };
 
   const FLAG = 'ara:alertedAt';
@@ -39,6 +41,34 @@
     }
   })();
 
+  /* ------------------------------------------------------ garde d'activité --- */
+
+  let lastActivityAt = Date.now();
+  let frameActivityAt = 0;
+
+  const markActivity = () => {
+    lastActivityAt = Date.now();
+  };
+  if (IS_TOP) {
+    for (const eventName of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'scroll']) {
+      window.addEventListener(eventName, markActivity, { capture: true, passive: true });
+    }
+  }
+
+  /** Un dialogue ouvert ou une action récente : on ne recharge pas. */
+  function canReloadNow(cfg) {
+    const guard = Math.max(0, Number(cfg.idleGuardMs) || 0);
+    if (guard === 0) return true;
+    const lastTouch = Math.max(lastActivityAt, frameActivityAt);
+    if (Date.now() - lastTouch < guard) return false;
+    // Fenêtre modale ou panneau de saisie ouvert dans la page.
+    const blocker = document.querySelector(
+      '[role="dialog"]:not([hidden]), dialog[open], .modal.show, .modal.in, .modal-dialog, .cdk-overlay-container .cdk-overlay-pane',
+    );
+    if (blocker) return false;
+    return true;
+  }
+
   /** Rapport de la dernière iframe : la tâche peut vivre dans un cadre interne. */
   let lastFrameReport = { at: 0, has: false, excerpt: '' };
   if (IS_TOP) {
@@ -46,6 +76,7 @@
       const data = event.data;
       if (!data || data.__araFrame !== true) return;
       lastFrameReport = { at: Date.now(), has: Boolean(data.has), excerpt: data.excerpt || '' };
+      if (Number(data.activityAt)) frameActivityAt = Number(data.activityAt);
     });
   }
   const LAST_TEXT = 'ara:lastAlertText';
@@ -231,6 +262,18 @@
     document.documentElement.appendChild(badge);
   }
 
+  /** Pastille avec un texte libre (suspension, reprise). */
+  function showWaitingMessage(text) {
+    const badge = document.getElementById(BADGE_ID);
+    if (badge && badge.firstElementChild) {
+      badge.firstElementChild.textContent = text;
+      return;
+    }
+    showWaiting();
+    const created = document.getElementById(BADGE_ID);
+    if (created && created.firstElementChild) created.firstElementChild.textContent = text;
+  }
+
   /** Pastille discrète pendant l'attente : compte à rebours + arrêt. */
   function showBadge(seconds, reloads) {
     removeNodes();
@@ -269,7 +312,7 @@
     // Échéance fixe : même si le navigateur ralentit les minuteurs d'un onglet
     // en arrière-plan, le rechargement se déclenche à l'heure demandée.
     sendStatus('waiting', { reloads });
-    const endsAt = Date.now() + Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
+    let endsAt = Date.now() + Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
     showBadge(Math.ceil((endsAt - Date.now()) / 1000), reloads);
     const tick = setInterval(() => {
       // Détection continue : inutile d'attendre le rechargement pour voir la tâche.
@@ -282,6 +325,12 @@
       }
       const left = Math.ceil((endsAt - Date.now()) / 1000);
       if (left <= 0) {
+        if (!canReloadNow(cfg)) {
+          // Page en cours d'utilisation : on reporte au prochain créneau calme.
+          endsAt = Date.now() + 5000;
+          showWaitingMessage('Relance suspendue — vous utilisez la page');
+          return;
+        }
         clearInterval(tick);
         chrome.storage.local.get({ reloadCount: 0 }, (data) => {
           chrome.storage.local.set({ reloadCount: (data.reloadCount || 0) + 1, lastReloadAt: Date.now() });
@@ -358,8 +407,16 @@
       document.documentElement.appendChild(toast);
 
       if (current.reloadOnResume) {
-        // On recharge tout de suite : la page repart propre, le cycle reprend seul.
-        setTimeout(() => location.reload(), 800);
+        // On recharge dès que la page est redevenue calme : jamais en plein travail.
+        const waitQuiet = () => {
+          if (!canReloadNow(current)) {
+            showWaitingMessage('Tâche terminée — reprise dès que vous avez fini');
+            setTimeout(waitQuiet, 1500);
+            return;
+          }
+          location.reload();
+        };
+        setTimeout(waitQuiet, 800);
         return;
       }
       removeNodes();

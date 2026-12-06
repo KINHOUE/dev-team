@@ -16,6 +16,7 @@ const DEFAULTS = {
   lastAlertText: '',
   status: 'idle',
   autoResume: true,
+  idleGuardMs: 20000,
   lastError: '',
   lastReloadAt: 0,
   statusReason: '',
@@ -48,6 +49,7 @@ const el = {
   stateChip: $('stateChip'),
   stateText: $('stateText'),
   autoResume: $('autoResume'),
+  idleGuardMs: $('idleGuardMs'),
   testDetect: $('testDetect'),
   detectResult: $('detectResult'),
   forceReload: $('forceReload'),
@@ -105,6 +107,7 @@ function render() {
     ? `Alerte : ${new Date(config.lastAlertAt).toLocaleTimeString('fr-FR')}`
     : 'Aucune alerte';
   el.autoResume.checked = config.autoResume !== false;
+  el.idleGuardMs.value = String(config.idleGuardMs ?? 20000);
   const hhmm = (ts) => (ts ? new Date(ts).toLocaleTimeString('fr-FR') : '—');
   el.diagVersion.textContent = chrome.runtime.getManifest().version;
   el.diagReload.textContent = hhmm(config.lastReloadAt);
@@ -234,6 +237,7 @@ el.pick.addEventListener('click', startPicker);
 el.autoResume.addEventListener('change', () =>
   save({ autoResume: el.autoResume.checked }, { reload: true }),
 );
+el.idleGuardMs.addEventListener('change', () => save({ idleGuardMs: Number(el.idleGuardMs.value) }));
 
 /** Vérifie sur la page active combien d'éléments le sélecteur attrape. */
 async function testDetection() {

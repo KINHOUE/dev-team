@@ -41,6 +41,9 @@ Chrome / Chromium / Edge :
 - Une tâche **différente** de la précédente resonne, même si une alerte a déjà eu lieu dans l'onglet.
 - **La bannière est temporaire** (5 s par défaut) et réglable : *Aucune* (son + notification seulement),
   *3 s*, *5 s*, *10 s*, ou *Rester jusqu'à la fin du traitement*.
+- **Garde d'activité** : si tu cliques, tapes ou fais défiler la page, le rechargement est reporté
+  (la pastille affiche « Relance suspendue — vous utilisez la page ») et n'a lieu qu'après un délai de calme.
+  Objectif : ne jamais perdre une saisie en cours. Un dialogue ouvert (`.modal`, `[role="dialog"]`) bloque aussi la relance.
 - **Reprise 100 % automatique** (activée par défaut) : dès que la tâche disparaît — donc une fois traitée — la page se
   recharge d'elle-même, sans clic, et le cycle repart de zéro. La bannière disparaît avec le rechargement.
 - **Détection continue** : la page est scrutée chaque seconde, même pendant le compte à rebours. Une tâche qui apparaît
@@ -59,6 +62,7 @@ Chrome / Chromium / Edge :
 | Viser un élément | Sélection par clic dans la page (survol encadré, Échap pour annuler) |
 | Reprendre automatiquement | Recharge la page dès que la tâche n'est plus visible (tâche terminée) |
 | Seuil de fin | Nombre de relevés sans tâche avant de considérer qu'elle est traitée (3 par défaut, soit ~6 s) |
+| Ne pas recharger pendant l'activité | Aucun rechargement tant que la page a reçu une action (clic, touche, saisie, défilement) dans les N dernières secondes — 20 s par défaut |
 | Tester la détection | Indique combien d'éléments le sélecteur attrape sur la page ouverte |
 | Diagnostic | Version, dernier rechargement, dernière alerte, dernière erreur, bouton *Recharger* |
 | Diagnostic de la page | Ouvre un panneau dans la page : URL, iframes, comptage du sélecteur, éléments candidats, extrait de texte (bouton *Copier*) |

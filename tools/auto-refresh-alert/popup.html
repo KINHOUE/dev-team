@@ -153,6 +153,13 @@
           <input type="number" id="waitMs" min="1" max="30" step="1" />
         </div>
       </div>
+      <label for="idleGuardMs">Ne pas recharger pendant l'activité</label>
+      <select id="idleGuardMs">
+        <option value="0">Désactivé (recharger même en pleine utilisation)</option>
+        <option value="10000">10 secondes après la dernière action</option>
+        <option value="20000">20 secondes après la dernière action</option>
+        <option value="60000">1 minute après la dernière action</option>
+      </select>
       <label class="check" for="autoResume">
         <input type="checkbox" id="autoResume" />
         <span>Reprendre automatiquement quand la tâche est terminée</span>
