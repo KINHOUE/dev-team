@@ -80,6 +80,10 @@
     });
   }
   const LAST_TEXT = 'ara:lastAlertText';
+  /** Route (ancre) où la tâche a été vue : on ne conclut rien depuis une autre vue. */
+  let taskRoute = null;
+  /** Une seule boucle de surveillance à la fois. */
+  let watching = false;
   const BANNER_ID = 'ara-banner';
   let currentBannerMs = 5000; // mis à jour à chaque lecture de configuration
   const BADGE_ID = 'ara-badge';
@@ -105,6 +109,23 @@
   }
 
   /** La page courante est-elle celle que l'utilisateur a configurée ? */
+  /**
+   * Vue courante : ancre (#/route des SPA AngularJS) + chemin.
+   * Deux vues sont identiques si les ancres correspondent — ou, à défaut d'ancre
+   * au moment de la détection, si les chemins correspondent.
+   */
+  const routeInfo = () => ({
+    hash: location.hash && location.hash.length > 1 ? location.hash : '',
+    path: location.pathname + location.search,
+  });
+
+  function sameRoute(reference) {
+    if (!reference) return true;
+    const now = routeInfo();
+    if (reference.hash && now.hash) return reference.hash === now.hash;
+    return reference.path === now.path;
+  }
+
   /** URL sans ancre : les applications AngularJS change de « page » via #/route. */
   const stripHash = (value) => String(value || '').split('#')[0];
 
@@ -137,10 +158,11 @@
 
   /** Extrait lisible de la première ligne de données (pour la bannière). */
   function firstRowExcerpt() {
-    const row =
-      document.querySelector('tbody tr') ||
-      document.querySelector('tr[ng-repeat]') ||
-      document.querySelector('[ng-repeat*="line"], [ng-repeat*="document"], [ng-repeat*="task"]');
+    const rows = [...document.querySelectorAll('tbody tr, [role="row"]')].filter((row) => {
+      if (row.closest('thead')) return false;
+      return row.querySelector('td, [role="gridcell"], [role="cell"]') !== null;
+    });
+    const row = rows[0];
     if (!row) return '';
     return (row.innerText || row.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 140);
   }
@@ -211,6 +233,11 @@
     document.getElementById(BADGE_ID)?.remove();
   }
 
+  /** Retire seulement la pastille (la bannière reste si elle est affichée). */
+  function removeBadge() {
+    document.getElementById(BADGE_ID)?.remove();
+  }
+
   const cardBase = [
     'position:fixed',
     'z-index:2147483647',
@@ -261,7 +288,7 @@
 
   /** Pastille immédiate : « Surveillance… » dès l'ouverture de la page. */
   function showWaiting() {
-    removeNodes();
+    removeBadge();
     const badge = document.createElement('div');
     badge.id = BADGE_ID;
     badge.style.cssText = `${cardBase};bottom:16px;left:16px;background:rgba(17,17,19,.92);color:#f4f4f5;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:10px`;
@@ -292,7 +319,7 @@
 
   /** Pastille discrète pendant l'attente : compte à rebours + arrêt. */
   function showBadge(seconds, reloads) {
-    removeNodes();
+    removeBadge();
     const badge = document.createElement('div');
     badge.id = BADGE_ID;
     badge.style.cssText = `${cardBase};bottom:16px;left:16px;background:rgba(17,17,19,.92);color:#f4f4f5;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:10px`;
@@ -309,9 +336,14 @@
     document.documentElement.appendChild(badge);
   }
 
-  function fireAlert(cfg, task) {
+  function fireAlert(cfg, task, options = {}) {
     sessionStorage.setItem(FLAG, String(Date.now()));
     showBanner(task);
+    if (options.silent) {
+      chrome.storage.local.set({ lastAlertAt: Date.now(), lastAlertText: task.excerpt || task.label });
+      sendStatus('alert', { text: task.excerpt || task.label });
+      return;
+    }
     chrome.runtime.sendMessage({
       type: 'ARA_ALERT',
       task,
@@ -361,11 +393,19 @@
   /** Alerte une tâche : bandeau persistant, son, puis surveillance de la fin. */
   function handleTask(cfg, task) {
     const excerpt = task.excerpt || task.label || '';
+    taskRoute = routeInfo();
+    // Alerte unique même si plusieurs onglets surveillent la même plateforme.
+    const duplicateWindowMs = 6000;
     const previous = sessionStorage.getItem(LAST_TEXT);
     if (previous !== excerpt) {
       // Nouvelle tâche : nouveau cycle, donc compteur à zéro et sonnerie.
       chrome.storage.local.set({ reloadCount: 0 }, () => {
-        fireAlert(cfg, { ...task, excerpt });
+        chrome.storage.local.get({ lastAlertGlobalAt: 0 }, (data) => {
+          const duplicate = Date.now() - Number(data.lastAlertGlobalAt || 0) < duplicateWindowMs;
+          chrome.storage.local.set({ lastAlertGlobalAt: Date.now() });
+          // Un autre onglet vient de sonner : on affiche seulement la bannière ici.
+          fireAlert(cfg, { ...task, excerpt }, { silent: duplicate });
+        });
         sessionStorage.setItem(LAST_TEXT, excerpt);
         sessionStorage.setItem(FLAG, String(Date.now()));
       });
@@ -377,11 +417,28 @@
   }
 
   /**
+   * La tâche est-elle vraiment terminée ? En mode « liste vide », seul le retour
+   * du message d'absence le prouve : un écran qui n'affiche ni le message ni de
+   * ligne (document ouvert, filtre, chargement) ne doit jamais déclencher la relance.
+   */
+  function completionConfirmed(cfg) {
+    if (cfg.mode === 'absent') {
+      const label = (cfg.text || '').trim().toLowerCase();
+      if (!label) return false;
+      const body = document.body ? (document.body.innerText || '').toLowerCase() : '';
+      return body.includes(label);
+    }
+    return !detectTask(cfg);
+  }
+
+  /**
    * Après une alerte, on ne relance plus la page : on surveille sur place la
    * disparition de la tâche. Dès qu'elle est faite (2 relevés sans tâche),
    * le décompte repart de zéro et la relance reprend automatiquement.
    */
   function watchCompletion(cfg) {
+    if (watching) return; // une seule boucle à la fois
+    watching = true;
     let misses = 0;
     let stopped = false;
     const needed = Math.max(1, Number(cfg.resumeMisses) || 3);
@@ -390,6 +447,12 @@
       const current = await getConfig();
       if (!current.enabled) {
         clearInterval(timer);
+        watching = false;
+        return;
+      }
+      // L'utilisateur a ouvert le document (autre route) : on ne conclut rien.
+      if (taskRoute !== null && !sameRoute(taskRoute)) {
+        misses = 0;
         return;
       }
       const task = detectTask(current);
@@ -403,9 +466,15 @@
         }
         return;
       }
+      // Vue indéterminée (ni message vide, ni ligne) : on attend, on ne conclut pas.
+      if (!completionConfirmed(current)) {
+        misses = 0;
+        return;
+      }
       misses += 1;
       if (misses < needed) return;
       stopped = true;
+      watching = false;
       clearInterval(timer);
       sessionStorage.removeItem(FLAG);
       sessionStorage.removeItem(LAST_TEXT);

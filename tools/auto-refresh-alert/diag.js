@@ -120,7 +120,17 @@
   // Chaque cadre écrit sa propre entrée : le cadre principal ne peut pas toujours
   // lire les iframes, et l'injection a lieu dans tous les cadres à la fois.
   const frameKey = `lastDiag:${window.top === window ? 'top' : 'frame'}:${location.href}`;
+  const existing = await chrome.storage.local.get(null);
+  const stale = Object.keys(existing || {}).filter((key) => {
+    if (!key.startsWith('lastDiag:')) return false;
+    const previous = existing[key];
+    return !previous?.at || Date.now() - new Date(previous.at).getTime() > 10 * 60 * 1000;
+  });
+  if (stale.length) chrome.storage.local.remove(stale);
   await chrome.storage.local.set({ [frameKey]: diag });
+
+  // Un panneau par page : inutile (et illisible) dans chaque cadre interne.
+  if (window.top !== window) return;
 
   /* ------------------------------------------------------------- panneau --- */
 

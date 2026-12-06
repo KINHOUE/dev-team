@@ -70,7 +70,7 @@ chrome.notifications.onClicked.addListener(() => {
     chrome.tabs.update(lastAlertTabId, { active: true });
     if (tab.windowId) chrome.windows.update(tab.windowId, { focused: true });
   });
-  chrome.notifications.clear('ara');
+  chrome.notifications.getAll((all) => Object.keys(all || {}).forEach((id) => chrome.notifications.clear(id)));
 });
 
 /* -------------------------------------------------------------- messages --- */
@@ -161,7 +161,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     }
     chrome.scripting
       .executeScript({
-        target: { tabId },
+        target: { tabId, allFrames: true },
         func: ({ selector, mode, text }) => {
           const body = document.body ? document.body.innerText || '' : '';
           const rows = [...document.querySelectorAll('tbody tr, [role="row"]')].filter((row) => {
@@ -181,7 +181,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         },
         args: [{ selector: message.selector, mode: message.mode, text: message.text }],
       })
-      .then((results) => sendResponse({ ok: true, ...(results?.[0]?.result || {}) }))
+      .then((results) => {
+        // Plusieurs cadres possibles : on garde celui qui voit le plus de lignes.
+        const all = (results || []).map((entry) => entry?.result).filter((r) => r && r.ok !== false);
+        const best = all.sort((a, b) => (b.rows || 0) - (a.rows || 0))[0];
+        sendResponse({ ok: true, ...(best || {}) });
+      })
       .catch((error) => sendResponse({ ok: false, count: -1, error: String(error) }));
     return true;
   }

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Relance auto — alerte nouvelle tâche",
-  "version": "1.10.0",
+  "version": "2.0.0",
   "description": "Recharge la page tant qu'aucune tâche n'est visible, puis alerte (son + notification cliquable). Sélecteur visuel intégré.",
   "permissions": [
     "notifications",

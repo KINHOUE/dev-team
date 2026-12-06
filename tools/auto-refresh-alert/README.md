@@ -45,6 +45,8 @@ Chrome / Chromium / Edge :
 - **Garde d'activité** : si tu cliques, tapes ou fais défiler la page, le rechargement est reporté
   (la pastille affiche « Relance suspendue — vous utilisez la page ») et n'a lieu qu'après un délai de calme.
   Objectif : ne jamais perdre une saisie en cours. Un dialogue ouvert (`.modal`, `[role="dialog"]`) bloque aussi la relance.
+- **Reprise sûre** : en mode « liste vide », la relance ne reprend que lorsque le message d'absence réapparaît.
+  Ouvrir un document, ouvrir les filtres ou laisser un écran intermédiaire ne déclenche donc jamais de rechargement.
 - **Reprise 100 % automatique** (activée par défaut) : dès que la tâche disparaît — donc une fois traitée — la page se
   recharge d'elle-même, sans clic, et le cycle repart de zéro. La bannière disparaît avec le rechargement.
 - **Détection continue** : la page est scrutée chaque seconde, même pendant le compte à rebours. Une tâche qui apparaît

@@ -53,6 +53,7 @@ const el = {
   testDetect: $('testDetect'),
   detectResult: $('detectResult'),
   forceReload: $('forceReload'),
+  reset: $('reset'),
   runDiag: $('runDiag'),
   diagSummary: $('diagSummary'),
   diagSuggestions: $('diagSuggestions'),
@@ -312,6 +313,16 @@ el.runDiag.addEventListener('click', async () => {
       render();
     });
   }, 1200);
+});
+
+el.reset.addEventListener('click', () => {
+  chrome.storage.local.clear(() => {
+    chrome.storage.local.get(DEFAULTS, (data) => {
+      config = { ...DEFAULTS, ...data };
+      render();
+      flashSaved();
+    });
+  });
 });
 
 el.forceReload.addEventListener('click', async () => {
