@@ -19,6 +19,7 @@ const DEFAULTS = {
   lastReloadAt: 0,
   statusReason: '',
   statusHere: '',
+  lastDiag: null,
 };
 
 const $ = (id) => document.getElementById(id);
@@ -46,6 +47,8 @@ const el = {
   testDetect: $('testDetect'),
   detectResult: $('detectResult'),
   forceReload: $('forceReload'),
+  runDiag: $('runDiag'),
+  diagSummary: $('diagSummary'),
   diagVersion: $('diagVersion'),
   diagReload: $('diagReload'),
   diagAlert: $('diagAlert'),
@@ -101,6 +104,20 @@ function render() {
   el.diagReload.textContent = hhmm(config.lastReloadAt);
   el.diagAlert.textContent = hhmm(config.lastAlertAt);
   el.diagError.textContent = config.lastError || '—';
+  const d = config.lastDiag;
+  if (d) {
+    const cands = Object.keys(d.candidates || {}).slice(0, 4).join(', ') || 'aucun';
+    const parts = [];
+    if (config.diagFrames > 1) parts.push(`cadres analysés: ${config.diagFrames}`);
+    parts.push(`sélecteur: ${d.selectorCount}`);
+    parts.push(`trouvés: ${cands}`);
+    if (d.inIframe) parts.push('(meilleur cadre = iframe)');
+    el.diagSummary.textContent = parts.join(' · ');
+    el.diagSummary.className = d.selectorCount > 0 ? 'hint ok' : 'hint ko';
+  } else {
+    el.diagSummary.textContent = 'aucun diagnostic lancé';
+    el.diagSummary.className = 'hint';
+  }
   el.selectorBlock.classList.toggle('hidden', config.mode !== 'selector');
   el.textBlock.classList.toggle('hidden', config.mode === 'selector');
 }
@@ -211,6 +228,25 @@ async function testDetection() {
 
 el.testDetect.addEventListener('click', testDetection);
 
+/** Injecte le panneau de diagnostic dans la page active. */
+el.runDiag.addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return;
+  await chrome.scripting.executeScript({ target: { tabId: tab.id, allFrames: true }, files: ['diag.js'] });
+  setTimeout(() => {
+    chrome.storage.local.get(null, (all) => {
+      const entries = Object.entries(all || {})
+        .filter(([key]) => key.startsWith('lastDiag:'))
+        .map(([, value]) => value)
+        .filter(Boolean);
+      entries.sort((a, b) => (b.selectorCount || 0) - (a.selectorCount || 0));
+      config.lastDiag = entries[0] || null;
+      config.diagFrames = entries.length;
+      render();
+    });
+  }, 1200);
+});
+
 el.forceReload.addEventListener('click', async () => {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   if (tab?.id) await chrome.runtime.sendMessage({ type: 'ARA_FORCE_RELOAD', tabId: tab.id });
@@ -241,6 +277,7 @@ setInterval(() => {
       lastError: '',
       lastReloadAt: 0,
       statusReason: '',
+      lastDiag: null,
     },
     (data) => {
       config.reloadCount = data.reloadCount;
@@ -250,6 +287,7 @@ setInterval(() => {
       config.lastError = data.lastError;
       config.lastReloadAt = data.lastReloadAt;
       config.statusReason = data.statusReason;
+      config.lastDiag = data.lastDiag;
       if (data.selector && data.selector !== el.selector.value) el.selector.value = data.selector;
       render();
     },

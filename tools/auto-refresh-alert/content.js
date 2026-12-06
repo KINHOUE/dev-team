@@ -11,7 +11,7 @@
   const DEFAULTS = {
     enabled: false,
     intervalSec: 20,
-    waitMs: 4, // secondes
+    waitMs: 8, // secondes
     mode: 'selector',
     selector: '',
     text: '',
@@ -25,6 +25,23 @@
   };
 
   const FLAG = 'ara:alertedAt';
+  const IS_TOP = (() => {
+    try {
+      return window.top === window;
+    } catch {
+      return true;
+    }
+  })();
+
+  /** Rapport de la dernière iframe : la tâche peut vivre dans un cadre interne. */
+  let lastFrameReport = { at: 0, has: false, excerpt: '' };
+  if (IS_TOP) {
+    window.addEventListener('message', (event) => {
+      const data = event.data;
+      if (!data || data.__araFrame !== true) return;
+      lastFrameReport = { at: Date.now(), has: Boolean(data.has), excerpt: data.excerpt || '' };
+    });
+  }
   const LAST_TEXT = 'ara:lastAlertText';
   const BANNER_ID = 'ara-banner';
   const BADGE_ID = 'ara-badge';
@@ -48,7 +65,13 @@
   function matchesTarget(cfg) {
     if (!cfg.target) return false; // rien de configuré : on ne fait rien
     const here = location.origin + location.pathname;
-    return here.startsWith(cfg.target);
+    if (here.startsWith(cfg.target)) return true;
+    // Même origine = même application (sous-pages, routes SPA, iframes internes).
+    try {
+      return new URL(cfg.target).origin === location.origin;
+    } catch {
+      return false;
+    }
   }
 
   /** Cherche une tâche visible selon la configuration. */
@@ -74,13 +97,24 @@
     return { mode: 'selector', label: selector, excerpt };
   }
 
+  /** Tâche signalée récemment par une iframe de la même application. */
+  function frameTask() {
+    if (Date.now() - lastFrameReport.at > 4000 || !lastFrameReport.has) return null;
+    return { mode: 'frame', label: 'iframe', excerpt: lastFrameReport.excerpt };
+  }
+
+  /** Détection unifiée : le document courant, puis les cadres internes. */
+  function detectTask(cfg) {
+    return findTask(cfg) || frameTask();
+  }
+
   /** Attend qu'une tâche apparaisse (les pages dynamiques chargent après coup). */
   async function waitForTask(cfg) {
     // waitMs est exprimé en secondes (comme dans le popup).
     const deadline = Date.now() + Math.max(1, Number(cfg.waitMs) || 4) * 1000;
     let last = null;
     while (Date.now() < deadline) {
-      const task = findTask(cfg);
+      const task = detectTask(cfg);
       if (task && task.error) return task;
       if (task) return task;
       last = null;
@@ -208,7 +242,7 @@
         clearInterval(timer);
         return;
       }
-      const task = findTask(current);
+      const task = detectTask(current);
       if (task) {
         misses = 0;
         const excerpt = task.excerpt || task.label || '';
@@ -242,6 +276,23 @@
     }, Math.max(500, Number(cfg.resumePollMs) || 2000));
   }
 
+  /** Dans une iframe : on se contente de rapporter la présence d'une tâche. */
+  function startFrameReporter(cfg) {
+    const report = () => {
+      const task = findTask(cfg);
+      try {
+        parent.postMessage(
+          { __araFrame: true, has: Boolean(task), excerpt: task ? task.excerpt || task.label : '' },
+          '*',
+        );
+      } catch {
+        /* cadre isolé : ignoré */
+      }
+    };
+    report();
+    setInterval(report, 1500);
+  }
+
   async function main() {
     const cfg = await getConfig();
     if (!cfg.enabled) {
@@ -250,6 +301,10 @@
     }
     if (!matchesTarget(cfg)) {
       sendStatus('idle', { reason: 'other-page', target: cfg.target, here: location.origin + location.pathname });
+      return;
+    }
+    if (!IS_TOP) {
+      startFrameReporter(cfg);
       return;
     }
     sendStatus('waiting', { target: cfg.target });

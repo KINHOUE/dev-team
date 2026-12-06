@@ -52,7 +52,8 @@ Chrome / Chromium / Edge :
 | Viser un élément | Sélection par clic dans la page (survol encadré, Échap pour annuler) |
 | Reprendre automatiquement | Relance la page dès que la tâche n'est plus visible (tâche terminée) |
 | Tester la détection | Indique combien d'éléments le sélecteur attrape sur la page ouverte |
-| Diagnostic | Version, dernier rechargement, dernière alerte, dernière erreur, bouton *Forcer un rechargement* |
+| Diagnostic | Version, dernier rechargement, dernière alerte, dernière erreur, bouton *Recharger* |
+| Diagnostic de la page | Ouvre un panneau dans la page : URL, iframes, comptage du sélecteur, éléments candidats, extrait de texte (bouton *Copier*) |
 
 ## Mettre à jour l'extension
 
@@ -64,8 +65,12 @@ Remplacer les fichiers du dossier installé (ou re-décompresser l'archive par-d
 - Le son est joué dans un **document offscreen** (`offscreen.html`) : seul contexte où Chrome autorise l'audio
   sans interaction utilisateur. Un `new Audio()` dans la page serait bloqué par la politique d'autoplay.
 - Le son est **synthétisé** (Web Audio) : aucun fichier audio à embarquer.
-- La détection est réévaluée toutes les 200 ms pendant la fenêtre d'attente, ce qui couvre les pages
+- La détection est réévaluée toutes les 200 ms pendant la fenêtre d'attente (8 s par défaut), ce qui couvre les pages
   qui remplissent la liste après coup (XHR / WebSocket).
+- **Iframes** : le script est injecté dans tous les cadres ; les cadres internes rapportent au cadre principal
+  (`postMessage`), qui décide seul d'alerter et de recharger — jamais deux rechargements en parallèle.
+- La page surveillée est comparée **par origine** en plus du chemin : les routes internes de l'application
+  et les iframes du même site déclenchent bien la surveillance.
 - L'échéance de rechargement est calculée sur un horodatage fixe : le compte à rebours reste juste
   même si l'onglet est en arrière-plan.
 - Le sélecteur visuel remonte du point cliqué jusqu'au premier élément portant un id, un attribut de test
@@ -83,6 +88,14 @@ Ouvrir le popup et regarder **Diagnostic** :
 | « Tester la détection » → 0 élément | le sélecteur ne correspond à rien sur la page actuelle |
 | « Tester la détection » → sélecteur invalide | erreur de syntaxe CSS |
 | Dernière erreur non vide | le message exact est affiché tel quel |
+| Le sélecteur trouve des éléments dans le **cadre principal** mais la page semble vide | le contenu utile est dans une **iframe** : c'est géré (les cadres rapportent au cadre principal), mais vérifier avec *Diagnostic de la page* |
+
+### Diagnostic de la page
+
+Bouton **Diagnostic de la page** : un panneau s'ouvre dans la page avec un JSON copiable —
+URL, page surveillée, sélecteur, nombre d'éléments trouvés, iframes (`src`, même origine ou non),
+comptages des balises candidates (`tr`, `[role="row"]`, `[class*="document"]`…) et 900 caractères du texte visible.
+C'est ce qu'il faut m'envoyer si la détection ne voit rien : il contient la réponse.
 
 ## Limites
 
