@@ -34,8 +34,11 @@ Chrome / Chromium / Edge :
 - **Badge sur l'icône** : nombre de rechargements (`12`), `!` vert après une alerte, `✓` après un sélecteur visé.
 - Tâche détectée : bannière verte avec le texte de la tâche, **son** (carillon / bips / cloche) et **notification système**.
   Un clic sur la notification ramène sur l'onglet (fenêtre remise au premier plan).
-- La relance s'arrête. Pour repartir : **Réarmer l'alerte** dans le popup.
-- Une alerte n'est donnée qu'une fois par onglet (mémoire 10 min), pour éviter trois sons d'affilée.
+- **Chaque détection remet le compteur à zéro** : les rechargements repartent de 0 pour la nouvelle tâche.
+- Une tâche **différente** de la précédente resonne, même si une alerte a déjà eu lieu dans l'onglet.
+- **Reprise automatique** (activée par défaut) : quand la tâche disparaît — donc quand elle est terminée — la page se remet
+  à se recharger toute seule, après un message « Tâche terminée — relance reprise ». Pour l'arrêter vraiment,
+  décocher cette option ou couper l'interrupteur.
 - Un bandeau en haut du popup indique l'état en direct : *En attente d'une tâche* ou *Tâche détectée*.
 
 ## Réglages
@@ -47,6 +50,9 @@ Chrome / Chromium / Edge :
 | Son | Carillon (accord montant), Bips, Cloche — volume réglable |
 | Page surveillée | Préfixe d'URL ; l'extension ne fait rien ailleurs |
 | Viser un élément | Sélection par clic dans la page (survol encadré, Échap pour annuler) |
+| Reprendre automatiquement | Relance la page dès que la tâche n'est plus visible (tâche terminée) |
+| Tester la détection | Indique combien d'éléments le sélecteur attrape sur la page ouverte |
+| Diagnostic | Version, dernier rechargement, dernière alerte, dernière erreur, bouton *Forcer un rechargement* |
 
 ## Mettre à jour l'extension
 
@@ -65,6 +71,18 @@ Remplacer les fichiers du dossier installé (ou re-décompresser l'archive par-d
 - Le sélecteur visuel remonte du point cliqué jusqu'au premier élément portant un id, un attribut de test
   ou une classe stable, puis vérifie que le sélecteur correspond à un nombre raisonnable d'éléments.
 - Un sélecteur invalide affiche une bannière rouge et écrit `lastError` dans le stockage (aucun échec silencieux).
+
+## Si quelque chose ne se relance pas
+
+Ouvrir le popup et regarder **Diagnostic** :
+
+| Ce qu'on voit | Cause probable |
+|---|---|
+| « Autre page — relance en pause » | l'adresse ouverte ne commence pas par la page surveillée → *Utiliser cette page* |
+| « Désactivée » | l'interrupteur est sur arrêt |
+| « Tester la détection » → 0 élément | le sélecteur ne correspond à rien sur la page actuelle |
+| « Tester la détection » → sélecteur invalide | erreur de syntaxe CSS |
+| Dernière erreur non vide | le message exact est affiché tel quel |
 
 ## Limites
 

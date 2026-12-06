@@ -14,6 +14,11 @@ const DEFAULTS = {
   lastAlertAt: 0,
   lastAlertText: '',
   status: 'idle',
+  autoResume: true,
+  lastError: '',
+  lastReloadAt: 0,
+  statusReason: '',
+  statusHere: '',
 };
 
 const $ = (id) => document.getElementById(id);
@@ -37,6 +42,14 @@ const el = {
   pick: $('pick'),
   stateChip: $('stateChip'),
   stateText: $('stateText'),
+  autoResume: $('autoResume'),
+  testDetect: $('testDetect'),
+  detectResult: $('detectResult'),
+  forceReload: $('forceReload'),
+  diagVersion: $('diagVersion'),
+  diagReload: $('diagReload'),
+  diagAlert: $('diagAlert'),
+  diagError: $('diagError'),
   lastAlert: $('lastAlert'),
   rearm: $('rearm'),
   saved: $('saved'),
@@ -57,10 +70,11 @@ const STATE_LABELS = {
 
 function renderStatus() {
   const state = config.status || 'idle';
+  let label = STATE_LABELS[state] || 'Inactif';
+  if (state === 'idle' && config.statusReason === 'other-page') label = 'Autre page — relance en pause';
+  if (state === 'idle' && config.statusReason === 'disabled') label = 'Désactivée';
   el.stateText.textContent =
-    state === 'alert' && config.lastAlertText
-      ? `Tâche : ${config.lastAlertText.slice(0, 42)}`
-      : STATE_LABELS[state] || 'Inactif';
+    state === 'alert' && config.lastAlertText ? `Tâche : ${config.lastAlertText.slice(0, 42)}` : label;
   el.stateChip.className = `state ${state}`;
 }
 
@@ -81,6 +95,12 @@ function render() {
   el.lastAlert.textContent = config.lastAlertAt
     ? `Alerte : ${new Date(config.lastAlertAt).toLocaleTimeString('fr-FR')}`
     : 'Aucune alerte';
+  el.autoResume.checked = config.autoResume !== false;
+  const hhmm = (ts) => (ts ? new Date(ts).toLocaleTimeString('fr-FR') : '—');
+  el.diagVersion.textContent = chrome.runtime.getManifest().version;
+  el.diagReload.textContent = hhmm(config.lastReloadAt);
+  el.diagAlert.textContent = hhmm(config.lastAlertAt);
+  el.diagError.textContent = config.lastError || '—';
   el.selectorBlock.classList.toggle('hidden', config.mode !== 'selector');
   el.textBlock.classList.toggle('hidden', config.mode === 'selector');
 }
@@ -162,6 +182,39 @@ async function startPicker() {
 }
 
 el.pick.addEventListener('click', startPicker);
+
+el.autoResume.addEventListener('change', () =>
+  save({ autoResume: el.autoResume.checked }, { reload: true }),
+);
+
+/** Vérifie sur la page active combien d'éléments le sélecteur attrape. */
+async function testDetection() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (!tab?.id) return;
+  const selector = el.selector.value.trim();
+  const response = await chrome.runtime.sendMessage({
+    type: 'ARA_TEST_DETECT',
+    tabId: tab.id,
+    selector,
+  });
+  if (!response?.ok || response.count < 0) {
+    el.detectResult.textContent = 'sélecteur invalide';
+    el.detectResult.className = 'hint ko';
+    return;
+  }
+  el.detectResult.textContent =
+    response.count === 0
+      ? 'aucune tâche pour l’instant'
+      : `${response.count} tâche${response.count > 1 ? 's' : ''} détectée${response.count > 1 ? 's' : ''}`;
+  el.detectResult.className = response.count > 0 ? 'hint ok' : 'hint';
+}
+
+el.testDetect.addEventListener('click', testDetection);
+
+el.forceReload.addEventListener('click', async () => {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id) await chrome.runtime.sendMessage({ type: 'ARA_FORCE_RELOAD', tabId: tab.id });
+});
 el.rearm.addEventListener('click', rearm);
 el.testSound.addEventListener('click', () => {
   chrome.runtime.sendMessage({
@@ -179,12 +232,24 @@ chrome.storage.local.get(DEFAULTS, (data) => {
 // Rafraîchit le compteur et le statut pendant que le popup est ouvert.
 setInterval(() => {
   chrome.storage.local.get(
-    { reloadCount: 0, lastAlertAt: 0, status: 'idle', lastAlertText: '', selector: '' },
+    {
+      reloadCount: 0,
+      lastAlertAt: 0,
+      status: 'idle',
+      lastAlertText: '',
+      selector: '',
+      lastError: '',
+      lastReloadAt: 0,
+      statusReason: '',
+    },
     (data) => {
       config.reloadCount = data.reloadCount;
       config.lastAlertAt = data.lastAlertAt;
       config.lastAlertText = data.lastAlertText;
       config.status = data.status;
+      config.lastError = data.lastError;
+      config.lastReloadAt = data.lastReloadAt;
+      config.statusReason = data.statusReason;
       if (data.selector && data.selector !== el.selector.value) el.selector.value = data.selector;
       render();
     },

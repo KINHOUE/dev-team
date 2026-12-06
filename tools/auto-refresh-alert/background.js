@@ -95,7 +95,12 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     } else {
       setBadge('waiting', '');
     }
-    chrome.storage.local.set({ status: message.state, statusAt: Date.now() });
+    chrome.storage.local.set({
+      status: message.state,
+      statusAt: Date.now(),
+      statusReason: message.reason || '',
+      statusHere: message.here || '',
+    });
     sendResponse({ ok: true });
     return false;
   }
@@ -107,16 +112,74 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       sendResponse({ ok: false });
       return false;
     }
-    chrome.storage.local.set({ selector: message.selector, mode: 'selector', lastPickAt: Date.now() }, () => {
-      setBadge('pick');
-      notify('Sélecteur enregistré', `${message.selector} — ${message.matches} élément(s) trouvé(s)`);
-      // L'onglet se recharge une fois le réglage écrit : la relance démarre
-      // tout de suite avec le bon sélecteur.
-      const tabId = sender?.tab?.id;
-      if (tabId) setTimeout(() => chrome.tabs.reload(tabId), 1500);
+    // Si aucune page n'a été définie, la sélection la définit : sinon la relance
+    // ne démarrerait jamais (le script sortirait sur « autre page »).
+    chrome.storage.local.get({ target: '' }, (data) => {
+      const patch = { selector: message.selector, mode: 'selector', lastPickAt: Date.now() };
+      const url = sender?.tab?.url;
+      if (!data.target && url && /^https?:/.test(url)) {
+        try {
+          patch.target = new URL(url).origin;
+        } catch {
+          /* URL inexploitable : on laisse la cible vide */
+        }
+      }
+
+      chrome.storage.local.set(patch, () => {
+        setBadge('pick');
+        notify('Sélecteur enregistré', `${message.selector} — ${message.matches} élément(s) trouvé(s)`);
+
+        // L'onglet se recharge une fois le réglage écrit : la relance démarre
+        // aussitôt. On efface d'abord le verrou d'alerte, sinon la nouvelle
+        // alerte resterait muette (déjà alerté dans cet onglet).
+        const tabId = sender?.tab?.id;
+        if (tabId) {
+          chrome.scripting
+            .executeScript({
+              target: { tabId },
+              func: () => {
+                sessionStorage.removeItem('ara:alertedAt');
+                sessionStorage.removeItem('ara:lastAlertText');
+              },
+            })
+            .catch(() => {})
+            .finally(() => setTimeout(() => chrome.tabs.reload(tabId), 1200));
+        }
+      });
+
       sendResponse({ ok: true });
     });
     return true;
+  }
+
+  if (message?.type === 'ARA_TEST_DETECT') {
+    const tabId = message.tabId ?? sender?.tab?.id;
+    if (!tabId || !message.selector) {
+      sendResponse({ ok: false, count: -1, error: 'Aucune page ou sélecteur absent' });
+      return false;
+    }
+    chrome.scripting
+      .executeScript({
+        target: { tabId },
+        func: (selector) => {
+          try {
+            return document.querySelectorAll(selector).length;
+          } catch {
+            return -1;
+          }
+        },
+        args: [message.selector],
+      })
+      .then((results) => sendResponse({ ok: true, count: results?.[0]?.result ?? -1 }))
+      .catch((error) => sendResponse({ ok: false, count: -1, error: String(error) }));
+    return true;
+  }
+
+  if (message?.type === 'ARA_FORCE_RELOAD') {
+    const tabId = message.tabId ?? sender?.tab?.id;
+    if (tabId) chrome.tabs.reload(tabId);
+    sendResponse({ ok: Boolean(tabId) });
+    return false;
   }
 
   if (message?.type === 'ARA_TEST_SOUND') {

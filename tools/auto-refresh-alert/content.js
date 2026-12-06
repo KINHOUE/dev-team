@@ -18,9 +18,14 @@
     target: '',
     sound: 'chime',
     volume: 0.8,
+    /** Reprendre la relance tout seul quand la tâche a disparu. */
+    autoResume: true,
+    /** Fréquence de surveillance de la page après une alerte (ms). */
+    resumePollMs: 2000,
   };
 
   const FLAG = 'ara:alertedAt';
+  const LAST_TEXT = 'ara:lastAlertText';
   const BANNER_ID = 'ara-banner';
   const BADGE_ID = 'ara-badge';
   const ALERT_MEMORY_MS = 10 * 60 * 1000;
@@ -188,17 +193,66 @@
     }, 500);
   }
 
+  /**
+   * Après une alerte, on ne relance plus la page : on surveille sur place la
+   * disparition de la tâche. Dès qu'elle est faite (2 relevés sans tâche),
+   * le décompte repart de zéro et la relance reprend automatiquement.
+   */
+  function watchCompletion(cfg) {
+    let misses = 0;
+    let stopped = false;
+    const timer = setInterval(async () => {
+      if (stopped) return;
+      const current = await getConfig();
+      if (!current.enabled) {
+        clearInterval(timer);
+        return;
+      }
+      const task = findTask(current);
+      if (task) {
+        misses = 0;
+        const excerpt = task.excerpt || task.label || '';
+        if (excerpt && excerpt !== sessionStorage.getItem(LAST_TEXT)) {
+          // Une autre tâche est arrivée sans temps mort : nouvelle alerte.
+          sessionStorage.setItem(LAST_TEXT, excerpt);
+          chrome.storage.local.set({ reloadCount: 0 }, () => fireAlert(current, { ...task, excerpt }));
+        }
+        return;
+      }
+      misses += 1;
+      if (misses < 2) return;
+      stopped = true;
+      clearInterval(timer);
+      sessionStorage.removeItem(FLAG);
+      sessionStorage.removeItem(LAST_TEXT);
+      chrome.storage.local.set(
+        { reloadCount: 0, status: 'waiting', lastAlertAt: 0, lastAlertText: '' },
+        () => {
+          sendStatus('waiting', { reloads: 0 });
+        },
+      );
+      removeNodes();
+      const toast = document.createElement('div');
+      toast.textContent = '✅ Tâche terminée — relance reprise';
+      toast.style.cssText = `${cardBase};top:16px;right:16px;background:#1f2430;color:#fff;padding:12px 16px;font-size:13px`;
+      document.documentElement.appendChild(toast);
+      setTimeout(() => toast.remove(), 3200);
+      const { reloadCount = 0 } = await chrome.storage.local.get({ reloadCount: 0 });
+      scheduleReload(current, reloadCount);
+    }, Math.max(500, Number(cfg.resumePollMs) || 2000));
+  }
+
   async function main() {
     const cfg = await getConfig();
-    if (!cfg.enabled) return;
+    if (!cfg.enabled) {
+      sendStatus('idle', { reason: 'disabled' });
+      return;
+    }
     if (!matchesTarget(cfg)) {
-      sendStatus('idle');
+      sendStatus('idle', { reason: 'other-page', target: cfg.target, here: location.origin + location.pathname });
       return;
     }
     sendStatus('waiting', { target: cfg.target });
-
-    const alreadyAlerted = Number(sessionStorage.getItem(FLAG) || 0);
-    const fresh = Date.now() - alreadyAlerted < ALERT_MEMORY_MS;
 
     const task = await waitForTask(cfg);
 
@@ -206,16 +260,32 @@
       showBanner({ excerpt: task.error, label: 'Erreur de configuration' }, 'error');
       return;
     }
+
     if (task) {
-      if (!fresh) fireAlert(cfg, task);
-      else showBanner(task);
-      return;
-    }
-    if (fresh) {
-      // Alerte déjà donnée dans cet onglet : on ne relance plus.
+      const excerpt = task.excerpt || task.label || '';
+      const previous = sessionStorage.getItem(LAST_TEXT);
+      // Nouvelle tâche (texte différent) → on resonne, même si une alerte a déjà eu lieu.
+      if (previous !== excerpt) {
+        // Chaque détection remet le décompte à zéro : nouveau cycle.
+        chrome.storage.local.set({ reloadCount: 0 }, () => {
+          fireAlert(cfg, { ...task, excerpt });
+          sessionStorage.setItem(LAST_TEXT, excerpt);
+          sessionStorage.setItem(FLAG, String(Date.now()));
+        });
+      } else {
+        showBanner(task);
+        sessionStorage.setItem(FLAG, String(Date.now()));
+      }
+      if (cfg.autoResume) watchCompletion(cfg);
       return;
     }
 
+    // Aucune tâche : le cycle normal reprend, décompte depuis le début.
+    sessionStorage.removeItem(LAST_TEXT);
+    if (!cfg.autoResume && sessionStorage.getItem(FLAG)) {
+      return; // mode « arrêt après alerte »
+    }
+    sessionStorage.removeItem(FLAG);
     const { reloadCount = 0 } = await chrome.storage.local.get({ reloadCount: 0 });
     scheduleReload(cfg, reloadCount);
   }
