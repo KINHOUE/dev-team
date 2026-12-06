@@ -117,6 +117,7 @@
       <label for="mode">Méthode</label>
       <select id="mode">
         <option value="selector">Un élément de la page (sélecteur CSS)</option>
+        <option value="absent">Le message « liste vide » disparaît (recommandé ici)</option>
         <option value="text">Un texte visible</option>
       </select>
 
@@ -134,9 +135,9 @@
       </div>
 
       <div id="textBlock" class="hidden">
-        <label for="text">Texte à surveiller</label>
+        <label for="text" id="textLabel">Texte à surveiller</label>
         <input type="text" id="text" placeholder="Prendre la tâche" />
-        <div class="hint">Le texte doit être absent tant qu'il n'y a pas de tâche.</div>
+        <div class="hint" id="textHint">Le texte doit être absent tant qu'il n'y a pas de tâche.</div>
       </div>
     </fieldset>
 

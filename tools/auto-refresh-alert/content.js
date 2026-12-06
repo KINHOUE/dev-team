@@ -91,7 +91,27 @@
   }
 
   /** Cherche une tâche visible selon la configuration. */
+  /** Extrait lisible de la première ligne de données (pour la bannière). */
+  function firstRowExcerpt() {
+    const row =
+      document.querySelector('tbody tr') ||
+      document.querySelector('tr[ng-repeat]') ||
+      document.querySelector('[ng-repeat*="line"], [ng-repeat*="document"], [ng-repeat*="task"]');
+    if (!row) return '';
+    return (row.innerText || row.textContent || '').trim().replace(/\s+/g, ' ').slice(0, 140);
+  }
+
   function findTask(cfg) {
+    // Mode « liste vide » : la tâche est là dès que le message d'absence disparaît.
+    if (cfg.mode === 'absent') {
+      const emptyLabel = (cfg.text || '').trim();
+      if (!emptyLabel) return null;
+      const haystack = document.body ? document.body.innerText || '' : '';
+      const emptyVisible = haystack.toLowerCase().includes(emptyLabel.toLowerCase());
+      if (emptyVisible) return null;
+      return { mode: 'absent', label: `sans « ${emptyLabel} »`, excerpt: firstRowExcerpt() || 'Liste non vide' };
+    }
+
     if (cfg.mode === 'text') {
       const needle = (cfg.text || '').trim();
       if (!needle) return null;

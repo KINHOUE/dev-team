@@ -79,6 +79,8 @@
     '[class*="assigned"]',
     '[class*="invoice"]',
     '.list-group-item',
+    'tr[ng-repeat]',
+    'tbody tr',
     '[ng-click]',
   ];
   const suggestions = SUGGESTIONS.map((sel) => ({ selector: sel, count: count(sel) }))
@@ -86,7 +88,16 @@
     .sort((a, b) => a.count - b.count)
     .slice(0, 5);
 
+  const text = (document.body?.innerText || '').toLowerCase();
+  const states = {
+    aucuneDonnee: text.includes('aucune donnée') || text.includes('aucune donnee'),
+    aucuneTache: text.includes('aucune tâche') || text.includes('aucune tache'),
+    lignes: /\d+\s*lignes?/.test(text),
+    chargement: text.includes('chargement') || text.includes('loading'),
+  };
+
   const diag = {
+    states,
     framework: window.angular ? 'AngularJS' : window.React ? 'React' : 'inconnu',
     route: location.hash || '',
     suggestions,

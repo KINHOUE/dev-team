@@ -31,6 +31,8 @@ const el = {
   usePage: $('usePage'),
   mode: $('mode'),
   selectorBlock: $('selectorBlock'),
+  textLabel: $('textLabel'),
+  textHint: $('textHint'),
   selector: $('selector'),
   textBlock: $('textBlock'),
   text: $('text'),
@@ -135,8 +137,17 @@ function render() {
     });
     el.diagSuggestions.appendChild(button);
   }
-  el.selectorBlock.classList.toggle('hidden', config.mode !== 'selector');
-  el.textBlock.classList.toggle('hidden', config.mode === 'selector');
+  const isSelector = config.mode === 'selector';
+  el.selectorBlock.classList.toggle('hidden', !isSelector);
+  el.textBlock.classList.toggle('hidden', isSelector);
+  if (config.mode === 'absent') {
+    el.textLabel.textContent = 'Message affiché quand il n’y a aucune tâche';
+    el.text.value = config.text || 'Aucune donnée';
+    el.textHint.textContent = 'Dès que ce message disparaît, une tâche est considérée présente.';
+  } else {
+    el.textLabel.textContent = 'Texte à surveiller';
+    el.textHint.textContent = 'Le texte doit être absent tant qu’il n’y a pas de tâche.';
+  }
 }
 
 function save(patch, { reload = false } = {}) {
