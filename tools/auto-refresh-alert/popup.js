@@ -274,10 +274,16 @@ async function testDetection() {
     return;
   }
   if (response.mode === 'absent') {
-    el.detectResult.textContent = response.emptyVisible
-      ? 'liste vide → aucune tâche (surveillance active)'
-      : `${response.rows} ligne(s) affichée(s) → tâche détectée`;
-    el.detectResult.className = response.emptyVisible ? 'hint' : 'hint ok';
+    if (response.state === 'empty') {
+      el.detectResult.textContent = 'liste vide → aucune tâche (surveillance active)';
+      el.detectResult.className = 'hint';
+    } else if (response.state === 'rows') {
+      el.detectResult.textContent = `${response.rows} ligne(s) de données → tâche détectée`;
+      el.detectResult.className = 'hint ok';
+    } else {
+      el.detectResult.textContent = 'état indéterminé (ni message vide, ni ligne) → aucune décision';
+      el.detectResult.className = 'hint ko';
+    }
     return;
   }
   el.detectResult.textContent =

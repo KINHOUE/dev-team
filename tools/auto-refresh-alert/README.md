@@ -25,8 +25,9 @@ Chrome / Chromium / Edge :
      l'enregistre et recharge l'onglet pour démarrer aussitôt. `Échap` annule.
    - **Sélecteur CSS** saisi à la main (`.task-row`, `#file-attente tr`…).
    - **Le message « liste vide » disparaît** (recommandé pour Conciliator) : on indique le message affiché
-     quand il n'y a rien (ex. « Aucune donnée » ou « Aucune tâche ») ; dès qu'il disparaît, une tâche est considérée
-     présente. Insensible aux colonnes, aux tris et aux listes virtualisées.
+     quand il n'y a rien (ex. « Aucune donnée »). Une tâche est retenue seulement si le message a disparu **et**
+     qu'une vraie ligne de données est présente (cellule `td`/`gridcell`). Un écran intermédiaire — panneau
+     de filtres ouvert, chargement, en-tête seul — ne déclenche donc rien.
    - **Texte visible** : un texte qui n'apparaît que s'il y a une tâche (ex. « Prendre la tâche »).
 4. Régler l'**intervalle** (secondes) et l'**attente de chargement** (temps laissé à la page pour afficher la tâche après rechargement).
 5. Activer l'interrupteur, puis **Tester** pour vérifier le son.

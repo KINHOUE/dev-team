@@ -164,12 +164,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         target: { tabId },
         func: ({ selector, mode, text }) => {
           const body = document.body ? document.body.innerText || '' : '';
-          const rows = document.querySelectorAll(
-            'tbody tr, tr[ng-repeat], [ng-repeat*="line"], [ng-repeat*="document"], [ng-repeat*="task"]',
-          ).length;
+          const rows = [...document.querySelectorAll('tbody tr, [role="row"]')].filter((row) => {
+            if (row.closest('thead')) return false;
+            return row.querySelector('td, [role="gridcell"], [role="cell"]') !== null;
+          }).length;
           if (mode === 'absent') {
             const emptyVisible = text ? body.toLowerCase().includes(String(text).toLowerCase()) : false;
-            return { ok: Boolean(text), mode, emptyVisible, rows, count: emptyVisible ? 0 : rows };
+            const state = emptyVisible ? 'empty' : rows > 0 ? 'rows' : 'unknown';
+            return { ok: Boolean(text), mode, emptyVisible, rows, state, count: state === 'rows' ? rows : 0 };
           }
           try {
             return { ok: true, mode: 'selector', count: document.querySelectorAll(selector).length, rows };

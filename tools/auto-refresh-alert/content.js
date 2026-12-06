@@ -122,6 +122,19 @@
   }
 
   /** Cherche une tâche visible selon la configuration. */
+  /**
+   * Nombre de lignes de données réelles : une ligne doit contenir des cellules.
+   * Cela exclut les lignes d'en-tête, les gabarits ng-repeat vides et les
+   * tableaux techniques présents dans la page.
+   */
+  function countDataRows() {
+    const rows = [...document.querySelectorAll('tbody tr, [role="row"]')].filter((row) => {
+      if (row.closest('thead')) return false;
+      return row.querySelector('td, [role="gridcell"], [role="cell"]') !== null;
+    });
+    return rows.length;
+  }
+
   /** Extrait lisible de la première ligne de données (pour la bannière). */
   function firstRowExcerpt() {
     const row =
@@ -140,13 +153,10 @@
       const haystack = document.body ? document.body.innerText || '' : '';
       const emptyVisible = haystack.toLowerCase().includes(emptyLabel.toLowerCase());
       if (emptyVisible) return null;
-      // Garde-fou : sans aucune ligne, ce n'est pas la bonne vue (page vide,
-      // cadre technique, écran de chargement) — on ne conclut pas à une tâche.
-      const rows = document.querySelectorAll(
-        'tbody tr, tr[ng-repeat], [ng-repeat*="line"], [ng-repeat*="document"], [ng-repeat*="task"]',
-      ).length;
-      if (rows === 0) return null;
-      return { mode: 'absent', label: `sans « ${emptyLabel} »`, excerpt: firstRowExcerpt() || 'Liste non vide' };
+      // Aucune ligne de données = on ne conclut rien (chargement, filtre ouvert,
+      // mauvais onglet). Une tâche, c'est une ligne réelle dans le tableau.
+      if (countDataRows() === 0) return null;
+      return { mode: 'absent', label: `sans « ${emptyLabel} »`, excerpt: firstRowExcerpt() || 'Ligne détectée' };
     }
 
     if (cfg.mode === 'text') {
