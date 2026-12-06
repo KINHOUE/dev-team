@@ -200,7 +200,14 @@ async function rearm() {
 }
 
 el.enabled.addEventListener('change', () => save({ enabled: el.enabled.checked }, { reload: true }));
-el.mode.addEventListener('change', () => save({ mode: el.mode.value }, { reload: true }));
+el.mode.addEventListener('change', () => {
+  const mode = el.mode.value;
+  const patch = { mode };
+  // En mode « liste vide », le message par défaut doit être enregistré :
+  // sinon le stockage garde une chaîne vide et la détection ne compare rien.
+  if (mode === 'absent' && !(config.text || '').trim()) patch.text = 'Aucune donnée';
+  save(patch, { reload: true });
+});
 el.selector.addEventListener('change', () => save({ selector: el.selector.value.trim() }, { reload: true }));
 el.text.addEventListener('change', () => save({ text: el.text.value.trim() }, { reload: true }));
 el.intervalSec.addEventListener('change', () =>
@@ -248,10 +255,29 @@ async function testDetection() {
     type: 'ARA_TEST_DETECT',
     tabId: tab.id,
     selector,
+    mode: config.mode,
+    text: el.text.value.trim(),
   });
-  if (!response?.ok || response.count < 0) {
+  if (!response) {
+    el.detectResult.textContent = 'page non analysable';
+    el.detectResult.className = 'hint ko';
+    return;
+  }
+  if (response.mode === 'absent' && !response.ok) {
+    el.detectResult.textContent = 'message à surveiller vide → renseignez « Aucune donnée »';
+    el.detectResult.className = 'hint ko';
+    return;
+  }
+  if (!response.ok || response.count < 0) {
     el.detectResult.textContent = 'sélecteur invalide';
     el.detectResult.className = 'hint ko';
+    return;
+  }
+  if (response.mode === 'absent') {
+    el.detectResult.textContent = response.emptyVisible
+      ? 'liste vide → aucune tâche (surveillance active)'
+      : `${response.rows} ligne(s) affichée(s) → tâche détectée`;
+    el.detectResult.className = response.emptyVisible ? 'hint' : 'hint ok';
     return;
   }
   el.detectResult.textContent =
@@ -297,6 +323,11 @@ el.testSound.addEventListener('click', () => {
 
 chrome.storage.local.get(DEFAULTS, (data) => {
   config = { ...DEFAULTS, ...data };
+  // Réparation silencieuse : mode « liste vide » sans message enregistré.
+  if (config.mode === 'absent' && !String(config.text || '').trim()) {
+    config.text = 'Aucune donnée';
+    chrome.storage.local.set({ text: 'Aucune donnée' });
+  }
   render();
 });
 

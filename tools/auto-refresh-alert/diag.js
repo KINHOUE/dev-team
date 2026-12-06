@@ -96,6 +96,10 @@
     chargement: text.includes('chargement') || text.includes('loading'),
   };
 
+  if (cfg.mode === 'absent' && !(cfg.text || '').trim()) {
+    cfg.warning = "Mode « liste vide » actif mais le message à surveiller est vide : la détection ne peut pas fonctionner.";
+  }
+
   const diag = {
     states,
     framework: window.angular ? 'AngularJS' : window.React ? 'React' : 'inconnu',

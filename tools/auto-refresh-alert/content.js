@@ -140,6 +140,12 @@
       const haystack = document.body ? document.body.innerText || '' : '';
       const emptyVisible = haystack.toLowerCase().includes(emptyLabel.toLowerCase());
       if (emptyVisible) return null;
+      // Garde-fou : sans aucune ligne, ce n'est pas la bonne vue (page vide,
+      // cadre technique, écran de chargement) — on ne conclut pas à une tâche.
+      const rows = document.querySelectorAll(
+        'tbody tr, tr[ng-repeat], [ng-repeat*="line"], [ng-repeat*="document"], [ng-repeat*="task"]',
+      ).length;
+      if (rows === 0) return null;
       return { mode: 'absent', label: `sans « ${emptyLabel} »`, excerpt: firstRowExcerpt() || 'Liste non vide' };
     }
 

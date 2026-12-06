@@ -63,7 +63,7 @@ Chrome / Chromium / Edge :
 | Reprendre automatiquement | Recharge la page dès que la tâche n'est plus visible (tâche terminée) |
 | Seuil de fin | Nombre de relevés sans tâche avant de considérer qu'elle est traitée (3 par défaut, soit ~6 s) |
 | Ne pas recharger pendant l'activité | Aucun rechargement tant que la page a reçu une action (clic, touche, saisie, défilement) dans les N dernières secondes — 20 s par défaut |
-| Tester la détection | Indique combien d'éléments le sélecteur attrape sur la page ouverte |
+| Tester la détection | Sélecteur : nombre d'éléments. Mode liste vide : indique si la liste est vide (surveillance active) ou combien de lignes sont affichées |
 | Diagnostic | Version, dernier rechargement, dernière alerte, dernière erreur, bouton *Recharger* |
 | Diagnostic de la page | Ouvre un panneau dans la page : URL, iframes, comptage du sélecteur, éléments candidats, extrait de texte (bouton *Copier*) |
 
@@ -100,6 +100,7 @@ Ouvrir le popup et regarder **Diagnostic** :
 | « Autre page — relance en pause » | l'adresse ouverte ne commence pas par la page surveillée → *Utiliser cette page* |
 | « Désactivée » | l'interrupteur est sur arrêt |
 | « Tester la détection » → 0 élément | le sélecteur ne correspond à rien sur la page actuelle |
+| « Tester la détection » → « message à surveiller vide » | le champ texte est vide : mettre « Aucune donnée » |
 | « Tester la détection » → sélecteur invalide | erreur de syntaxe CSS |
 | Dernière erreur non vide | le message exact est affiché tel quel |
 | Le sélecteur trouve des éléments dans le **cadre principal** mais la page semble vide | le contenu utile est dans une **iframe** : c'est géré (les cadres rapportent au cadre principal), mais vérifier avec *Diagnostic de la page* |

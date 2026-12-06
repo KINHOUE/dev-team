@@ -154,23 +154,32 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   if (message?.type === 'ARA_TEST_DETECT') {
     const tabId = message.tabId ?? sender?.tab?.id;
-    if (!tabId || !message.selector) {
+    const needsSelector = message.mode !== 'absent';
+    if (!tabId || (needsSelector && !message.selector)) {
       sendResponse({ ok: false, count: -1, error: 'Aucune page ou sélecteur absent' });
       return false;
     }
     chrome.scripting
       .executeScript({
         target: { tabId },
-        func: (selector) => {
+        func: ({ selector, mode, text }) => {
+          const body = document.body ? document.body.innerText || '' : '';
+          const rows = document.querySelectorAll(
+            'tbody tr, tr[ng-repeat], [ng-repeat*="line"], [ng-repeat*="document"], [ng-repeat*="task"]',
+          ).length;
+          if (mode === 'absent') {
+            const emptyVisible = text ? body.toLowerCase().includes(String(text).toLowerCase()) : false;
+            return { ok: Boolean(text), mode, emptyVisible, rows, count: emptyVisible ? 0 : rows };
+          }
           try {
-            return document.querySelectorAll(selector).length;
+            return { ok: true, mode: 'selector', count: document.querySelectorAll(selector).length, rows };
           } catch {
-            return -1;
+            return { ok: false, mode: 'selector', count: -1, rows };
           }
         },
-        args: [message.selector],
+        args: [{ selector: message.selector, mode: message.mode, text: message.text }],
       })
-      .then((results) => sendResponse({ ok: true, count: results?.[0]?.result ?? -1 }))
+      .then((results) => sendResponse({ ok: true, ...(results?.[0]?.result || {}) }))
       .catch((error) => sendResponse({ ok: false, count: -1, error: String(error) }));
     return true;
   }
