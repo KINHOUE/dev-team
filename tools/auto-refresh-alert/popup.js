@@ -49,6 +49,7 @@ const el = {
   forceReload: $('forceReload'),
   runDiag: $('runDiag'),
   diagSummary: $('diagSummary'),
+  diagSuggestions: $('diagSuggestions'),
   diagVersion: $('diagVersion'),
   diagReload: $('diagReload'),
   diagAlert: $('diagAlert'),
@@ -118,6 +119,19 @@ function render() {
     el.diagSummary.textContent = 'aucun diagnostic lancé';
     el.diagSummary.className = 'hint';
   }
+
+  // Suggestions cliquables : un clic remplit et enregistre le sélecteur.
+  el.diagSuggestions.innerHTML = '';
+  for (const item of (d && Array.isArray(d.suggestions) ? d.suggestions : [])) {
+    const button = document.createElement('button');
+    button.textContent = `${item.selector} (${item.count})`;
+    button.title = 'Utiliser ce sélecteur';
+    button.addEventListener('click', () => {
+      el.selector.value = item.selector;
+      save({ selector: item.selector, mode: 'selector' }, { reload: true });
+    });
+    el.diagSuggestions.appendChild(button);
+  }
   el.selectorBlock.classList.toggle('hidden', config.mode !== 'selector');
   el.textBlock.classList.toggle('hidden', config.mode === 'selector');
 }
@@ -143,7 +157,9 @@ async function useCurrentPage() {
   let target = '';
   try {
     const url = new URL(tab.url);
-    target = url.origin + url.pathname.replace(/\/[^/]*\.[a-z0-9]+$/i, '/');
+    // Applications à ancre (#/route) : on ne garde que l'origine, sinon chaque
+    // changement de route créerait une « autre page » et couperait la relance.
+    target = url.hash && url.pathname === '/' ? url.origin : url.origin + url.pathname.replace(/\/[^/]*\.[a-z0-9]+$/i, '/');
   } catch {
     target = tab.url;
   }

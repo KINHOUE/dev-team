@@ -75,6 +75,13 @@
       .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--text); font-size: 12px; text-transform: none; letter-spacing: 0; }
       .check input { width: 16px; height: 16px; accent-color: var(--accent); }
       .ok { color: var(--ok); }
+      .suggestions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+      .suggestions button {
+        font: 11px/1 ui-monospace, Consolas, monospace; padding: 5px 7px;
+        border-radius: 7px; border: 1px solid var(--line); background: #1d1d22; color: var(--text);
+        cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis;
+      }
+      .suggestions button:hover { border-color: var(--accent); }
       .ko { color: #f87171; }
       .saved.show { opacity: 1; }
       #volumeValue { color: var(--text); }
@@ -177,6 +184,7 @@
         <button id="forceReload">Recharger</button>
       </div>
       <div id="diagSummary" class="hint" style="margin-top: 8px"></div>
+      <div id="diagSuggestions" class="suggestions"></div>
     </fieldset>
 
     <div class="status">

@@ -90,12 +90,22 @@ Ouvrir le popup et regarder **Diagnostic** :
 | Dernière erreur non vide | le message exact est affiché tel quel |
 | Le sélecteur trouve des éléments dans le **cadre principal** mais la page semble vide | le contenu utile est dans une **iframe** : c'est géré (les cadres rapportent au cadre principal), mais vérifier avec *Diagnostic de la page* |
 
+### Applications à ancre (`#/route`)
+
+Les applications AngularJS changent de page via l'ancre (`https://site/#/reader/tasks/assigned`).
+La comparaison d'URL ignore l'ancre et retombe sur l'origine : la surveillance ne se coupe donc pas
+quand l'application change de route. « Utiliser cette page » enregistre l'origine dans ce cas.
+
 ### Diagnostic de la page
 
 Bouton **Diagnostic de la page** : un panneau s'ouvre dans la page avec un JSON copiable —
 URL, page surveillée, sélecteur, nombre d'éléments trouvés, iframes (`src`, même origine ou non),
 comptages des balises candidates (`tr`, `[role="row"]`, `[class*="document"]`…) et 900 caractères du texte visible.
 C'est ce qu'il faut m'envoyer si la détection ne voit rien : il contient la réponse.
+
+Le panneau liste aussi des **suggestions** de sélecteurs (`.document`, `[ng-repeat*="document"]`, `tbody tr`,
+`[role="row"]`, `[class*="task"]`… avec le nombre d'éléments correspondants). Le popup affiche ces suggestions
+sous forme de boutons : un clic remplit et enregistre le sélecteur, puis recharge la page.
 
 ## Limites
 

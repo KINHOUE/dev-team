@@ -62,13 +62,17 @@
   }
 
   /** La page courante est-elle celle que l'utilisateur a configurée ? */
+  /** URL sans ancre : les applications AngularJS change de « page » via #/route. */
+  const stripHash = (value) => String(value || '').split('#')[0];
+
   function matchesTarget(cfg) {
     if (!cfg.target) return false; // rien de configuré : on ne fait rien
     const here = location.origin + location.pathname;
-    if (here.startsWith(cfg.target)) return true;
-    // Même origine = même application (sous-pages, routes SPA, iframes internes).
+    const target = stripHash(cfg.target);
+    if (here.startsWith(target)) return true;
+    // Même origine = même application (sous-pages, routes SPA #/, iframes internes).
     try {
-      return new URL(cfg.target).origin === location.origin;
+      return new URL(target).origin === location.origin;
     } catch {
       return false;
     }

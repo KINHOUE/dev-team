@@ -65,7 +65,31 @@
     .filter(Boolean)
     .slice(0, 25);
 
+  // Sélecteurs candidats : AngularJS, tableaux, listes de documents, tâches.
+  const SUGGESTIONS = [
+    '.document',
+    '[ng-repeat*="document"]',
+    '[ng-repeat*="task"]',
+    '[ng-repeat]',
+    'tr[ng-repeat]',
+    'tbody tr',
+    '[role="row"]',
+    '[class*="task"]',
+    '[class*="tache"]',
+    '[class*="assigned"]',
+    '[class*="invoice"]',
+    '.list-group-item',
+    '[ng-click]',
+  ];
+  const suggestions = SUGGESTIONS.map((sel) => ({ selector: sel, count: count(sel) }))
+    .filter((item) => item.count > 0 && item.count <= 500)
+    .sort((a, b) => a.count - b.count)
+    .slice(0, 5);
+
   const diag = {
+    framework: window.angular ? 'AngularJS' : window.React ? 'React' : 'inconnu',
+    route: location.hash || '',
+    suggestions,
     at: new Date().toISOString(),
     url: location.href,
     title: document.title,
@@ -104,8 +128,15 @@
     </div>
     <div style="color:#a1a1aa;margin-bottom:8px">
       sélecteur : <b style="color:${diag.selectorCount > 0 ? '#22c55e' : '#f87171'}">${diag.selectorCount}</b>
-      élément(s) · iframes : <b>${frameInfo.length}</b>
+      élément(s) · iframes : <b>${frameInfo.length}</b> · ${diag.framework}
     </div>
+    ${
+      suggestions.length
+        ? `<div style="margin-bottom:8px;color:#a1a1aa">suggestions (choisir dans le popup) :<br>` +
+          suggestions.map((item) => `<code style="color:#a5b4fc">${item.selector}</code> → ${item.count}`).join('<br>') +
+          `</div>`
+        : ''
+    }
     <pre id="ara-diag-json" style="white-space:pre-wrap;word-break:break-word;margin:0;color:#d4d4d8">${json.replace(/</g, '&lt;')}</pre>
   `;
   document.documentElement.appendChild(panel);
