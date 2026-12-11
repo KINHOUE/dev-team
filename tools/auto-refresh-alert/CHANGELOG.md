@@ -1,5 +1,23 @@
 # Journal des versions
 
+## 2.1.1 — plus de rechargement pendant un traitement long
+
+Défaut signalé : les tâches qui prennent du temps étaient interrompues par un rechargement. Les plafonds de
+sécurité introduits en 2.1.0 mesuraient le **temps écoulé**, pas l'**inactivité** — un formulaire rempli
+pendant plus de deux minutes était donc coupé net.
+
+- **Plafonds fondés sur l'inactivité** : la fenêtre ouverte ne cède qu'après 5 min sans aucune action, et
+  l'écran de traitement d'une tâche après 10 min sans aucune action. Toute interaction (clic, frappe,
+  défilement) remet le compteur à zéro : travailler ne peut plus déclencher le plafond.
+- **Fin de tâche conditionnée au silence** : avant de conclure « tâche terminée » et de recharger, le script
+  exige qu'aucun dialogue ne soit ouvert, qu'aucun champ n'ait le focus et que la page soit calme depuis
+  `idleGuardMs`. L'ancien enchaînement concluait sur la seule disparition des lignes.
+- **Focus dans une iframe** = saisie probable : `activeElement.tagName === 'IFRAME'` bloque aussi la relance.
+- **`maxSuspendMs` supprimé** (inutilisé), remplacé par `modalCapMs` (5 min) et `watchMaxMs` (10 min),
+  tous deux exprimés en inactivité.
+- **Banc d'essai** : 13 vérifications, dont « tâche longue en cours : aucun rechargement pendant le travail »
+  et « écran figé sans activité : la relance repart » (les deux garde-fous testés ensemble).
+
 ## 2.1.0 — la relance ne se fige plus
 
 Correction du défaut signalé (« la page ne s'actualise plus automatiquement »), reproduit dans un banc

@@ -46,8 +46,11 @@ Chrome / Chromium / Edge :
   (la pastille affiche « Relance suspendue — vous utilisez la page ») et n'a lieu qu'après un délai de calme.
   Objectif : ne jamais perdre une saisie en cours. Un dialogue **réellement affiché** (`.modal`, `[role="dialog"]`)
   bloque aussi la relance — une modale seulement présente dans le DOM mais masquée ne bloque plus rien.
-- **Suspension plafonnée** : une suspension ne dure jamais indéfiniment. Au-delà de 2 minutes — et si tu n'es pas
-  en train de taper dans un champ — la page se recharge quand même. Une page surveillée ne peut pas rester figée.
+- **Suspension plafonnée, mais seulement après un silence** : une suspension ne dure jamais indéfiniment,
+  toutefois les plafonds ne comptent que le **temps d'inactivité**, jamais le temps passé sur la page.
+  Fenêtre réellement ouverte : 5 min sans aucune action ; écran de traitement d'une tâche : 10 min sans
+  aucune action. Tant que tu cliques, tapes ou fais défiler, la relance attend — une tâche longue ne peut
+  plus être coupée en plein travail. Un champ au focus (y compris dans une iframe) bloque aussi.
 - **Chien de garde** : toutes les 5 s, l'extension vérifie que la boucle de relance est vivante ; si elle s'est
   arrêtée (erreur, état incohérent), elle la relance sans intervention.
 - **Reprise sûre** : en mode « liste vide », la relance ne reprend que lorsque le message d'absence réapparaît.

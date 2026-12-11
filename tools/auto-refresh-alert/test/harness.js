@@ -22,14 +22,15 @@ const modal = (open = false) =>
   `<div class="modal-dialog"><div class="modal-content"><button>OK</button><button>Annuler</button></div></div></div>`;
 
 const rows = `<tbody><tr ng-repeat="task in tasks"><td>Ange ADJAKPA</td><td>Facture 2024-09</td><td>En attente</td></tr></tbody>`;
-const showEmpty = scenario !== 'task';
+const hasTask = scenario === 'task' || scenario === 'working';
+const showEmpty = !hasTask;
 
 const html = `<!doctype html><html><head><title>Tâches - Assignées</title></head><body>
   <div class="tabs">Tâches En attente Assignées Terminées</div>
   <div class="toolbar"><button>Filtres</button><button>Afficher/Masquer colonnes</button><button>Exporter</button></div>
   ${showEmpty ? '<div class="empty-state">Aucune donnée</div>' : ''}
   <table><thead><tr><th>Utilisateur</th><th>Nom</th><th>Statut</th></tr></thead>
-  ${scenario === 'task' ? rows : '<tbody></tbody>'}</table>
+  ${hasTask ? rows : '<tbody></tbody>'}</table>
   ${scenario === 'empty-modals' ? [0, 1, 2, 3, 4].map(() => modal(false)).join('') : ''}
   ${scenario === 'modal-open' ? modal(true) + modal(false) : ''}
 </body></html>`;
@@ -88,7 +89,8 @@ const store = {
   waitMs: 1,
   autoResume: true,
   idleGuardMs: Number(process.env.GUARD || 20000),
-  maxSuspendMs: Number(process.env.CAP || 120000),
+  modalCapMs: Number(process.env.MODAL_CAP || 300000),
+  watchMaxMs: Number(process.env.WATCH_MAX || 600000),
   bannerMs: 0,
   sound: 'chime',
   volume: 0.8,
@@ -132,6 +134,26 @@ window.chrome = {
 
 const start = Date.now();
 window.eval(src);
+
+// Scénario « tâche en cours de traitement » : l'alerte a eu lieu, puis la liste
+// laisse place à un écran de travail (ni message d'absence, ni ligne de données).
+if (scenario === 'working') {
+  setTimeout(() => {
+    document.querySelectorAll('tbody tr').forEach((row) => row.remove());
+    const panel = document.createElement('div');
+    panel.className = 'task-detail';
+    panel.textContent = 'Détail de la tâche — traitement en cours';
+    document.body.appendChild(panel);
+  }, 3000);
+}
+
+// Simule un utilisateur qui travaille : événements réels sur la page.
+if (process.env.ACTIVE === '1') {
+  setInterval(() => {
+    window.dispatchEvent(new window.Event('pointerdown'));
+    window.dispatchEvent(new window.Event('keydown'));
+  }, 2000);
+}
 
 setTimeout(() => {
   const badge = document.getElementById('ara-badge');

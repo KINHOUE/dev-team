@@ -33,10 +33,10 @@
     bannerMs: 5000,
     /** Ne jamais recharger si la page a reçu une interaction dans ce délai (ms). */
     idleGuardMs: 20000,
-    /** Plafond de suspension : au-delà, on recharge quand même (sécurité). */
-    maxSuspendMs: 120000,
+    /** Plafond pour une fenêtre réellement ouverte, toujours après un silence (ms). */
+    modalCapMs: 300000,
     /** Plafond de la surveillance « tâche terminée » avant reprise du cycle (ms). */
-    watchMaxMs: 120000,
+    watchMaxMs: 600000,
   };
 
   const FLAG = 'ara:alertedAt';
@@ -59,6 +59,12 @@
   };
   for (const eventName of ['pointerdown', 'keydown', 'input', 'wheel', 'touchstart', 'scroll']) {
     window.addEventListener(eventName, markActivity, { capture: true, passive: true });
+  }
+
+  /** Depuis combien de temps l'utilisateur n'a rien fait (Infinity = jamais). */
+  function idleFor() {
+    const lastTouch = Math.max(lastActivityAt, frameActivityAt);
+    return lastTouch ? Date.now() - lastTouch : Infinity;
   }
 
   /**
@@ -119,7 +125,8 @@
     const active = document.activeElement;
     if (!active) return false;
     const tag = active.tagName;
-    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
+    // Un iframe au focus = le curseur est peut-être dans un éditeur interne.
+    if (tag === 'IFRAME' || tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return true;
     return Boolean(active.isContentEditable);
   }
 
@@ -461,7 +468,8 @@
     if (activeLoop) return; // une seule boucle
     sendStatus('waiting', { reloads });
     const intervalMs = Math.max(3, Number(cfg.intervalSec) || 20) * 1000;
-    const capMs = Math.max(intervalMs, Number(cfg.maxSuspendMs) || 120000);
+    const guardMs = Math.max(0, Number(cfg.idleGuardMs) || 0);
+    const modalCapMs = Math.max(3000, Number(cfg.modalCapMs) || 300000);
     let endsAt = Date.now() + intervalMs;
     let blockedSince = 0;
     heartbeatAt = Date.now();
@@ -491,14 +499,18 @@
       if (blocker) {
         blockedSince = blockedSince || Date.now();
         const suspended = Date.now() - blockedSince;
-        if (suspended < capMs || isTypingTarget()) {
+        // Une fenêtre ouverte ne justifie un rechargement qu'après un long silence
+        // de l'utilisateur : travailler dans un formulaire ne doit jamais être coupé.
+        const modalStuck = blocker.reason === 'modal' && suspended > modalCapMs;
+        const quiet = idleFor() > Math.max(2000, guardMs);
+        if (!(modalStuck && quiet && !isTypingTarget())) {
           endsAt = Date.now() + 3000;
           const where = blocker.reason === 'modal' ? 'fenêtre ouverte' : 'vous utilisez la page';
           showBadge(3, reloads, `Relance suspendue — ${where} (${Math.round(suspended / 1000)} s)`);
           sendStatus('waiting', { reloads, reason: blocker.detail });
           return;
         }
-        // Plafond atteint : on repart quand même (la page ne doit jamais geler).
+        // Plafond atteint et utilisateur inactif : on repart (la page ne gèle pas).
         sendStatus('waiting', { reloads, reason: `plafond atteint (${blocker.detail})` });
       }
       stopLoop();
@@ -560,7 +572,7 @@
     let stopped = false;
     let indeterminateSince = 0;
     const needed = Math.max(1, Number(cfg.resumeMisses) || 3);
-    const watchMaxMs = Math.max(30000, Number(cfg.watchMaxMs) || 120000);
+    const watchMaxMs = Math.max(5000, Number(cfg.watchMaxMs) || 600000);
     const timer = setInterval(async () => {
       if (stopped) return;
       heartbeatAt = Date.now();
@@ -596,9 +608,14 @@
           indeterminateSince = indeterminateSince || Date.now();
         }
       }
-      // Trop longtemps sans conclusion (autre vue, écran figé) : on reprend le cycle.
-      if (indeterminateSince && Date.now() - indeterminateSince > watchMaxMs) misses = needed;
+      // Trop longtemps sans conclusion (autre vue, écran figé) : on reprend le cycle,
+      // mais seulement si l'utilisateur est inactif — sinon il traite la tâche.
+      const stuck = Boolean(indeterminateSince) && Date.now() - indeterminateSince > watchMaxMs;
+      if (stuck && !reloadBlocker(current) && !isTypingTarget()) misses = needed;
       if (misses < needed) return;
+      // Une tâche n'est « terminée » qu'une fois l'utilisateur redevenu inactif :
+      // dialogue ouvert, champ au focus ou action récente = on attend encore.
+      if (reloadBlocker(current) || isTypingTarget()) return;
 
       stopped = true;
       watching = false;

@@ -17,10 +17,10 @@ const DEFAULTS = {
   status: 'idle',
   autoResume: true,
   idleGuardMs: 20000,
-  /** Plafond de suspension : au-delà, la relance repart même si un dialogue est ouvert. */
-  maxSuspendMs: 120000,
+  /** Plafond pour une fenêtre réellement ouverte, toujours après un silence. */
+  modalCapMs: 300000,
   /** Plafond de la surveillance « tâche terminée » avant reprise du cycle. */
-  watchMaxMs: 120000,
+  watchMaxMs: 600000,
   lastError: '',
   lastReloadAt: 0,
   statusReason: '',
