@@ -31,10 +31,12 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
 - **Fiche agent** : clic sur un agent en vue d'en haut, ou `E` en vue première personne →
   rôle, modèle, état, tâche en cours (statut, heartbeat), compteurs, coût, dernière activité,
   **liste des tâches actives** de l'agent.
-- **Confier une tâche** : formulaire dans la fiche (titre + description optionnelle) → confirmation →
-  `POST http://127.0.0.1:8765/api/task` → `hermes kanban create --assignee <agent> --created-by chantier`
-  → la tâche réelle part dans le board et le gateway la dispatche (≤ 60 s). La réponse affiche
-  `Tâche <id> créée (<statut>) → <agent>`. L'agent doit être un profil Hermes existant.
+- **Confier une tâche** : formulaire dans la fiche — **sélecteur « Pour »** (les 12 agents ; par défaut
+  l'agent ouvert) + titre + description optionnelle → `POST http://127.0.0.1:8765/api/task` →
+  `hermes kanban create --assignee <destinataire> --created-by chantier` → la tâche réelle part dans le
+  board et le gateway la dispatche (≤ 60 s). Pas de popup de confirmation (l'envoi se fait au clic sur
+  « Confier la tâche ») ; la réponse affiche `Tâche <id> créée (<statut>) → <destinataire>`. L'agent
+  ouvert (celui qui donne) part avec sa brouette vers le destinataire.
 - **Message direct** : section « Message direct » dans la fiche. Deux modes :
   - **rapide (défaut, 2–6 s)** → `POST /api/chat {fast:true}` → proxy local `hermes proxy start` (port 8645)
     → l'API du modèle de l'agent avec un prompt compact (rôle, état, tâches actives, tableau de bord de

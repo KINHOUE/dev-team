@@ -74,6 +74,10 @@
   .panel form.chat-form { flex-direction: row; align-items: center; }
   .panel form.chat-form input { flex: 1; min-width: 0; }
   .panel button.send.chat-send { padding: 8px 12px; flex: none; }
+  .panel .task-row { display: flex; align-items: center; gap: 8px; }
+  .panel .task-row label { font-size: 11px; color: #9ca3af; text-transform: uppercase; letter-spacing: .06em; flex: none; }
+  .panel select { flex: 1; font: inherit; font-size: 12.5px; color: #f4f4f5; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: 7px 9px; outline: none; }
+  .panel select option { background: #141826; color: #f4f4f5; }
   .chat { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; margin-bottom: 8px; }
   .chat .empty { color: #64748b; font-size: 11.5px; }
   .bub { max-width: 92%; padding: 6px 9px; border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -151,9 +155,13 @@
   <div class="sec">
     <h4>Confier une tâche</h4>
     <form id="taskForm" autocomplete="off">
+      <div class="task-row">
+        <label for="taskAssignee">Pour</label>
+        <select id="taskAssignee" title="Agent qui recevra la tâche"></select>
+      </div>
       <input id="taskTitle" maxlength="200" placeholder="Titre de la tâche" required />
       <textarea id="taskBody" maxlength="8000" placeholder="Description (optionnel)"></textarea>
-      <button class="send" id="taskSend" type="submit">Confier à <span id="taskWho">—</span></button>
+      <button class="send" id="taskSend" type="submit">Confier la tâche</button>
       <div class="msg" id="taskMsg"></div>
     </form>
   </div>
@@ -875,7 +883,7 @@ function fillPanel(d) {
   ul.innerHTML = list.length
     ? list.map((t) => `<li><span class="st ${esc(t.status)}">${esc(t.status)}</span><span>${esc(t.title)}</span></li>`).join('')
     : '<li style="color:#64748b">aucune</li>';
-  document.getElementById('taskWho').textContent = d.name;
+  document.getElementById('taskWho') && (document.getElementById('taskWho').textContent = d.name);
   panel.classList.remove('hidden');
 }
 function openPanel(name) {
@@ -890,6 +898,8 @@ function openPanel(name) {
   openName = name;
   fillPanel(d);
   renderChat(name);
+  const sel = document.getElementById('taskAssignee');
+  if (sel) sel.value = name;
 }
 document.getElementById('panelClose').addEventListener('click', () => { panel.classList.add('hidden'); openName = null; });
 
@@ -953,32 +963,40 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
   }
 });
 
-/* confier une tâche à l'agent ouvert : POST /api/task -> hermes kanban create */
+/* confier une tâche depuis le chantier : POST /api/task -> hermes kanban create */
+(function fillAssignees() {
+  const sel = document.getElementById('taskAssignee');
+  if (!sel) return;
+  sel.innerHTML = desks.map((d) => `<option value="${esc(d.name)}">${esc(d.name)} — ${esc(d.role || '')}</option>`).join('');
+})();
 document.getElementById('taskForm').addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = document.getElementById('taskMsg');
-  const name = openName;
+  const giver = openName;
+  const sel = document.getElementById('taskAssignee');
+  const target = (sel && sel.value) || openName;
   const title = document.getElementById('taskTitle').value.trim();
-  if (!name) { msg.className = 'msg err'; msg.textContent = 'aucun agent sélectionné'; return; }
+  if (!target) { msg.className = 'msg err'; msg.textContent = 'aucun destinataire'; return; }
   if (title.length < 3) { msg.className = 'msg err'; msg.textContent = 'titre requis (3 caractères min)'; return; }
   if (!LIVE) { msg.className = 'msg err'; msg.textContent = 'cockpit hors ligne : impossible de confier une tâche'; return; }
   const body = document.getElementById('taskBody').value.trim();
-  if (!confirm(`Confier cette tâche à ${name} ?\n\n« ${title} »\n\nElle est créée dans le board ; l'agent la prendra au prochain passage du dispatcher (≤ 60 s).`)) return;
   const btn = document.getElementById('taskSend');
   btn.disabled = true; msg.className = 'msg'; msg.textContent = 'envoi…';
   try {
     const r = await fetch(COCKPIT.replace('/api/data', '/api/task'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ assignee: name, title, body }),
+      body: JSON.stringify({ assignee: target, title, body }),
     });
     const res = await r.json().catch(() => ({ ok: false, error: 'réponse illisible' }));
     if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
     msg.className = 'msg ok';
-    msg.textContent = `Tâche ${res.task.id} créée (${res.task.status}) → ${name}`;
+    msg.textContent = `Tâche ${res.task.id} créée (${res.task.status}) → ${target}`;
     document.getElementById('taskTitle').value = '';
     document.getElementById('taskBody').value = '';
-    if (name !== 'default') triggerTransfer('default', name, 'task');
+    // brouette : celui qui donne porte les matériaux jusqu'au destinataire
+    if (giver && giver !== target) triggerTransfer(giver, target, 'task');
+    else if (target !== 'default') triggerTransfer('default', target, 'task');
     setTimeout(poll, 800);
   } catch (err) {
     msg.className = 'msg err';
