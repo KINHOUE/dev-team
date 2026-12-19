@@ -373,6 +373,27 @@ function makeLabel(desk, lead = false) {
   return { obj, div };
 }
 
+/* ---- clavier : texture partagée (touches dessinées sur canvas) ---- */
+const kbMat = (() => {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 96;
+  const g = c.getContext('2d');
+  g.fillStyle = '#1f2430'; g.fillRect(0, 0, 256, 96);
+  const cols = 14, rows = 4, pad = 4;
+  const kw = (256 - pad * (cols + 1)) / cols, kh = (96 - pad * (rows + 1)) / rows;
+  for (let r = 0; r < rows; r++) for (let k = 0; k < cols; k++) {
+    const space = r === rows - 1 && k >= 4 && k <= 9;
+    g.fillStyle = space ? '#3b4252' : '#2c3444';
+    const x = pad + k * (kw + pad), y = pad + r * (kh + pad);
+    if (space) { if (k > 4) continue; g.fillRect(x, y, kw * 6 + pad * 5, kh); }
+    else g.fillRect(x, y, kw, kh);
+    g.fillStyle = 'rgba(255,255,255,.10)'; g.fillRect(x, y, space ? kw * 6 + pad * 5 : kw, 1.5);
+  }
+  g.strokeStyle = 'rgba(120,160,220,.35)'; g.lineWidth = 2; g.strokeRect(1, 1, 254, 94);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.7 });
+})();
+
 /* ---- brouette et déplacement des agents (transferts de tâches) ---- */
 function makeBarrow() {
   const b = new THREE.Group();
@@ -537,6 +558,14 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
 
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), M.dark); seat.position.set(0, 0.5, -0.18); seat.castShadow = true; d.add(seat);
   const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.08), M.dark); back.position.set(0, 0.84, -0.5); back.castShadow = true; d.add(back);
+
+  // clavier devant l'écran
+  const kbBase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.028, 0.24), M.dark);
+  kbBase.position.set(0, 0.91, 0.40); kbBase.castShadow = true; d.add(kbBase);
+  const kbTop = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.22), kbMat);
+  kbTop.rotation.x = -Math.PI / 2; kbTop.position.set(0, 0.925, 0.40); d.add(kbTop);
+  const mouse = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 0.13), M.dark);
+  mouse.position.set(0.42, 0.91, 0.40); mouse.castShadow = true; d.add(mouse);
 
   // anneau d'état au sol (reste au poste)
   const ringMat = new THREE.MeshBasicMaterial({ color: STATE_COLOR[desk.state], transparent: true, opacity: 0.75, side: THREE.DoubleSide });

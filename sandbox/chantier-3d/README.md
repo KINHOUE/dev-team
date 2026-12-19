@@ -45,6 +45,7 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
     `hermes -p <agent> chat -Q -q "<message>"` avec `--resume <session_id>` : vraie session de l'agent
     (mémoire, skills, outils), réponse plus lente car chaque message relance le CLI Hermès (~10 s de démarrage).
   - Le proxy est démarré automatiquement par le cockpit s'il ne tourne pas (vérifié au démarrage et à chaque message).
+- **Postes équipés** : chaque bureau a son écran, son **clavier** (touches dessinées sur texture) et sa souris.
 - **Agents mobiles avec brouette** : chaque nouvel échange du board (`tâche`, `livré`, `msg`, `lien`)
   déclenche un déplacement. L'agent émetteur se lève, pousse une **brouette orange chargée**
   (briques, planches, profilés) jusqu'au poste du destinataire, **dépose les matériaux** au sol,
