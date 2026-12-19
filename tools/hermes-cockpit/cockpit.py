@@ -18,7 +18,9 @@ import html
 import json
 import os
 import re
+import shutil
 import sqlite3
+import subprocess
 import sys
 import threading
 import time
@@ -395,6 +397,10 @@ def collect(hermes: Path | None = None) -> dict:
                     "blocked": len(blocked),
                     "done": sum(1 for t in mine if t["status"] == "done"),
                 },
+                "active_tasks": [
+                    {"id": t["id"], "title": t["title"], "status": t["status"]}
+                    for t in (running + queued + blocked)[:8]
+                ],
                 "last_activity_at": max(stamps) if stamps else None,
                 "cost": round((cost_by_agent.get(name) or {}).get("cost", 0), 4),
                 "sessions": (cost_by_agent.get(name) or {}).get("sessions", 0),
@@ -419,6 +425,8 @@ def collect(hermes: Path | None = None) -> dict:
             }
         )
     for t in tasks:
+        if t.get("status") == "archived":
+            continue
         if t.get("created_at"):
             comms.append(
                 {
@@ -556,6 +564,89 @@ def vault_read(hermes: Path, rel: str) -> str:
     return target.read_text(encoding="utf-8", errors="replace")[:20000]
 
 
+# --------------------------------------------------------------------------- création de tâche
+
+def valid_assignees(hermes: Path) -> set[str]:
+    names = {"default"}
+    prof_dir = hermes / "profiles"
+    if prof_dir.exists():
+        names |= {d.name for d in prof_dir.iterdir() if d.is_dir() and d.name != "default"}
+    return names
+
+
+def find_hermes() -> str | None:
+    exe = shutil.which("hermes")
+    if exe:
+        return exe
+    local = Path(os.environ.get("LOCALAPPDATA", "")) / "hermes" / "hermes-agent" / ".hermes" / "bin"
+    for cand in (local / "hermes.exe", local / "hermes.cmd", Path.home() / ".local" / "bin" / "hermes"):
+        if cand.exists():
+            return str(cand)
+    return None
+
+
+_task_stamps: list[float] = []
+_task_lock = threading.Lock()
+TASK_RATE = (20, 60.0)   # 20 tâches max par minute
+
+
+def create_task(hermes: Path, payload: dict) -> tuple[int, dict]:
+    """Crée une vraie tâche dans le board kanban (dispatchée par le gateway)."""
+    assignee = str(payload.get("assignee") or "").strip()
+    title = " ".join(str(payload.get("title") or "").split())
+    body = str(payload.get("body") or "").strip()
+    if not title or len(title) < 3:
+        return 400, {"ok": False, "error": "titre requis (3 caractères minimum)"}
+    if len(title) > 200:
+        return 400, {"ok": False, "error": "titre trop long (200 caractères max)"}
+    if len(body) > 8000:
+        return 400, {"ok": False, "error": "description trop longue (8000 caractères max)"}
+    if assignee not in valid_assignees(hermes):
+        return 400, {"ok": False, "error": f"agent inconnu : {assignee!r}"}
+
+    now = time.time()
+    with _task_lock:
+        _task_stamps[:] = [s for s in _task_stamps if now - s < TASK_RATE[1]]
+        if len(_task_stamps) >= TASK_RATE[0]:
+            return 429, {"ok": False, "error": "trop de tâches créées — patiente une minute"}
+        _task_stamps.append(now)
+
+    exe = find_hermes()
+    if not exe:
+        return 500, {"ok": False, "error": "commande hermes introuvable"}
+
+    cmd = [exe, "kanban", "create", "--assignee", assignee, "--created-by", "chantier", "--json"]
+    if body:
+        cmd += ["--body", body]
+    cmd.append(title)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+    except subprocess.TimeoutExpired:
+        return 504, {"ok": False, "error": "hermes kanban create trop lent (60 s)"}
+    except OSError as exc:
+        return 500, {"ok": False, "error": f"lancement impossible : {exc}"}
+
+    if proc.returncode != 0:
+        err = (proc.stderr or proc.stdout or "").strip().splitlines()
+        return 500, {"ok": False, "error": err[-1][:300] if err else f"hermes a renvoyé le code {proc.returncode}"}
+    try:
+        task = json.loads(proc.stdout)
+    except ValueError:
+        return 500, {"ok": False, "error": "sortie hermes illisible"}
+
+    return 201, {
+        "ok": True,
+        "task": {
+            "id": task.get("id"),
+            "title": task.get("title"),
+            "assignee": task.get("assignee"),
+            "status": task.get("status"),
+            "priority": task.get("priority"),
+            "created_at": task.get("created_at"),
+        },
+    }
+
+
 # --------------------------------------------------------------------------- HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -572,6 +663,38 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Max-Age", "600")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        if parsed.path != "/api/task":
+            self._send(404, b"not found", "text/plain")
+            return
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = 0
+        if length <= 0 or length > 64 * 1024:
+            self._send(400, json.dumps({"ok": False, "error": "corps JSON requis (64 Ko max)"}).encode(), "application/json; charset=utf-8")
+            return
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            self._send(400, json.dumps({"ok": False, "error": "JSON invalide"}).encode(), "application/json; charset=utf-8")
+            return
+        if not isinstance(payload, dict):
+            self._send(400, json.dumps({"ok": False, "error": "objet JSON attendu"}).encode(), "application/json; charset=utf-8")
+            return
+        code, result = create_task(self.hermes, payload)
+        self._send(code, json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)

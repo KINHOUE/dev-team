@@ -32,7 +32,7 @@
   .label .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
   .zone-tag { display: inline-block; background: rgba(250,204,21,.92); color: #1c1917; font-weight: 800; font-size: 12px; letter-spacing: .12em; padding: 4px 12px; border-radius: 8px; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.3); }
   /* panneau agent */
-  .panel { right: 20px; top: 82px; width: 320px; background: rgba(11,13,23,.92); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; padding: 16px; backdrop-filter: blur(12px); box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+  .panel { position: fixed; right: 20px; top: 82px; width: 340px; z-index: 7; background: rgba(11,13,23,.92); border: 1px solid rgba(255,255,255,.16); border-radius: 16px; padding: 16px; backdrop-filter: blur(12px); box-shadow: 0 20px 50px rgba(0,0,0,.5); }
   .panel.hidden { display: none; }
   .panel h3 { margin: 0 0 2px; font-size: 16px; }
   .panel .role { color: #9ca3af; font-size: 12px; margin-bottom: 10px; }
@@ -42,6 +42,33 @@
   .panel .kv dt { color: #9ca3af; }
   .panel .kv dd { margin: 0; color: #e5e7eb; overflow-wrap: anywhere; }
   .panel .close { position: absolute; right: 10px; top: 10px; background: transparent; border: 0; color: #9ca3af; font-size: 14px; cursor: pointer; }
+  .panel { max-height: calc(100vh - 110px); overflow-y: auto; }
+  .panel .sec { margin-top: 12px; border-top: 1px solid rgba(255,255,255,.1); padding-top: 12px; }
+  .panel .sec h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: #9ca3af; }
+  .panel ul.tasks { list-style: none; margin: 0; padding: 0; font-size: 12px; display: flex; flex-direction: column; gap: 4px; max-height: 110px; overflow-y: auto; }
+  .panel ul.tasks li { display: flex; gap: 6px; align-items: baseline; color: #e5e7eb; }
+  .panel ul.tasks .st { font-size: 9.5px; text-transform: uppercase; padding: 1px 5px; border-radius: 5px; background: rgba(255,255,255,.08); flex: none; color: #cbd5e1; }
+  .st.running { background: rgba(34,197,94,.22); color: #86efac; }
+  .st.ready, .st.queued { background: rgba(56,189,248,.2); color: #7dd3fc; }
+  .st.blocked { background: rgba(248,113,113,.22); color: #fca5a5; }
+  .st.review { background: rgba(250,204,21,.2); color: #fde68a; }
+  .panel form { display: flex; flex-direction: column; gap: 6px; }
+  .panel input, .panel textarea { font: inherit; font-size: 12.5px; color: #f4f4f5; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); border-radius: 9px; padding: 7px 9px; outline: none; resize: vertical; }
+  .panel input:focus, .panel textarea:focus { border-color: rgba(56,189,248,.7); }
+  .panel textarea { min-height: 52px; }
+  .panel button.send { font: inherit; font-size: 12.5px; font-weight: 700; color: #052e16; background: #22c55e; border: 0; border-radius: 9px; padding: 8px 10px; cursor: pointer; }
+  .panel button.send:disabled { opacity: .55; cursor: progress; }
+  .panel .msg { font-size: 11.5px; min-height: 15px; color: #94a3b8; }
+  .panel .msg.ok { color: #86efac; }
+  .panel .msg.err { color: #fca5a5; }
+  /* échanges récents */
+  .comms { left: 20px; top: 96px; width: 300px; background: rgba(11,13,23,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 10px 12px; backdrop-filter: blur(10px); max-height: 240px; overflow: hidden; }
+  .comms h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #9ca3af; }
+  .comms .c { font-size: 11px; color: #cbd5e1; margin-bottom: 5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .comms .c b { color: #f4f4f5; }
+  .comms .c .k { font-size: 9.5px; text-transform: uppercase; padding: 1px 5px; border-radius: 5px; margin-right: 4px; background: rgba(255,255,255,.08); }
+  .k.comment { color: #93c5fd; } .k.task { color: #fde68a; } .k.done { color: #86efac; } .k.error { color: #fca5a5; } .k.link { color: #c4b5fd; }
+  body.fps .comms { display: none; }
   /* mode première personne */
   #crosshair { position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: rgba(255,255,255,.85); box-shadow: 0 0 0 2px rgba(0,0,0,.35); z-index: 6; display: none; }
   body.fps #crosshair { display: block; }
@@ -55,7 +82,7 @@
 <div id="app"></div>
 <div id="labels"></div>
 
-<div class="hud title"><b>CHANTIER — ÉQUIPE HERMES</b><span>v2 · <span id="mode" class="mode">connexion au cockpit…</span></span></div>
+<div class="hud title"><b>CHANTIER — ÉQUIPE HERMES</b><span>v3 · <span id="mode" class="mode">connexion au cockpit…</span></span></div>
 <div class="hud tools">
   <button data-view="overview" class="active">Vue d'ensemble</button>
   <button data-view="dev">Bâtiment DEV</button>
@@ -85,6 +112,24 @@
     <dt>Coût</dt><dd id="pCost">—</dd>
     <dt>Dernière activité</dt><dd id="pLast">—</dd>
   </dl>
+  <div class="sec">
+    <h4>Tâches actives</h4>
+    <ul class="tasks" id="pTasks"><li style="color:#64748b">aucune</li></ul>
+  </div>
+  <div class="sec">
+    <h4>Confier une tâche</h4>
+    <form id="taskForm" autocomplete="off">
+      <input id="taskTitle" maxlength="200" placeholder="Titre de la tâche" required />
+      <textarea id="taskBody" maxlength="8000" placeholder="Description (optionnel)"></textarea>
+      <button class="send" id="taskSend" type="submit">Confier à <span id="taskWho">—</span></button>
+      <div class="msg" id="taskMsg"></div>
+    </form>
+  </div>
+</aside>
+
+<aside class="hud comms" id="comms">
+  <h4>Échanges récents</h4>
+  <div id="commsBody"><div class="c" style="color:#64748b">—</div></div>
 </aside>
 
 <script type="importmap">
@@ -555,6 +600,7 @@ async function poll() {
   for (const key of Object.keys(byName)) delete byName[key];
   Object.assign(byName, map);
   refreshAgents();
+  renderComms(data);
 }
 setInterval(poll, 5000);
 
@@ -562,6 +608,7 @@ setInterval(poll, 5000);
 let openName = null;
 const panel = document.getElementById('panel');
 const usd = (v) => (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const agoTxt = (ts) => {
   if (!ts) return '—';
   const s = Math.max(0, DATA.generated_at - ts);
@@ -581,15 +628,71 @@ function fillPanel(d) {
   document.getElementById('pDone').textContent = `${c.done || 0} · ${c.queued || 0} en file · ${c.blocked || 0} bloquée(s)`;
   document.getElementById('pCost').textContent = `${usd(d.cost)} · ${d.sessions || 0} session(s)`;
   document.getElementById('pLast').textContent = d.last_activity_at ? 'il y a ' + agoTxt(d.last_activity_at) : '—';
+  const ul = document.getElementById('pTasks');
+  const list = d.active_tasks || [];
+  ul.innerHTML = list.length
+    ? list.map((t) => `<li><span class="st ${esc(t.status)}">${esc(t.status)}</span><span>${esc(t.title)}</span></li>`).join('')
+    : '<li style="color:#64748b">aucune</li>';
+  document.getElementById('taskWho').textContent = d.name;
   panel.classList.remove('hidden');
 }
 function openPanel(name) {
   const d = byName[name];
   if (!d) return;
+  if (openName !== name) {
+    const msg = document.getElementById('taskMsg');
+    msg.textContent = ''; msg.className = 'msg';
+  }
   openName = name;
   fillPanel(d);
 }
 document.getElementById('panelClose').addEventListener('click', () => { panel.classList.add('hidden'); openName = null; });
+
+/* confier une tâche à l'agent ouvert : POST /api/task -> hermes kanban create */
+document.getElementById('taskForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const msg = document.getElementById('taskMsg');
+  const name = openName;
+  const title = document.getElementById('taskTitle').value.trim();
+  if (!name) { msg.className = 'msg err'; msg.textContent = 'aucun agent sélectionné'; return; }
+  if (title.length < 3) { msg.className = 'msg err'; msg.textContent = 'titre requis (3 caractères min)'; return; }
+  if (!LIVE) { msg.className = 'msg err'; msg.textContent = 'cockpit hors ligne : impossible de confier une tâche'; return; }
+  const body = document.getElementById('taskBody').value.trim();
+  if (!confirm(`Confier cette tâche à ${name} ?\n\n« ${title} »\n\nElle est créée dans le board ; l'agent la prendra au prochain passage du dispatcher (≤ 60 s).`)) return;
+  const btn = document.getElementById('taskSend');
+  btn.disabled = true; msg.className = 'msg'; msg.textContent = 'envoi…';
+  try {
+    const r = await fetch(COCKPIT.replace('/api/data', '/api/task'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assignee: name, title, body }),
+    });
+    const res = await r.json().catch(() => ({ ok: false, error: 'réponse illisible' }));
+    if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
+    msg.className = 'msg ok';
+    msg.textContent = `Tâche ${res.task.id} créée (${res.task.status}) → ${name}`;
+    document.getElementById('taskTitle').value = '';
+    document.getElementById('taskBody').value = '';
+    setTimeout(poll, 800);
+  } catch (err) {
+    msg.className = 'msg err';
+    msg.textContent = 'Échec : ' + (err.message || err);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* échanges récents (commentaires, tâches, livraisons, échecs, liens) */
+const KIND_LABEL = { comment: 'msg', task: 'tâche', done: 'livré', error: 'échec', link: 'lien' };
+function renderComms(data) {
+  const body = document.getElementById('commsBody');
+  const list = (data.comms || []).slice(0, 5);
+  if (!list.length) { body.innerHTML = '<div class="c" style="color:#64748b">aucun échange</div>'; return; }
+  body.innerHTML = list.map((c) =>
+    `<div class="c"><span class="k ${esc(c.kind)}">${KIND_LABEL[c.kind] || esc(c.kind)}</span><b>${esc(c.from)}</b>${c.to ? ' → <b>' + esc(c.to) + '</b>' : ''} · ${esc(c.text)}</div>`
+  ).join('');
+}
+renderComms(DATA);
 
 /* clic sur un agent en vue d'en haut */
 const raycaster = new THREE.Raycaster();

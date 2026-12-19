@@ -22,17 +22,37 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
 2. Ouvrir `chantier.html` dans Chrome (double-clic). Le bandeau passe en vert « données live · cockpit ».
    Sans cockpit : bandeau orange « mode démo » (mêmes agents, états fictifs).
 
-## Ce que montre la v2
+## Ce que montre la v3
 
 - **États live** : anneau au sol, pastille d'étiquette et intensité de l'écran par état
   (vert au travail, bleu en attente, rouge bloqué, gris au repos) ; rafraîchi toutes les 5 s.
 - **Animation** : les agents « au travail » tapent au clavier.
 - **Fiche agent** : clic sur un agent en vue d'en haut, ou `E` en vue première personne →
-  rôle, modèle, état, tâche en cours (statut, heartbeat), compteurs, coût, dernière activité.
+  rôle, modèle, état, tâche en cours (statut, heartbeat), compteurs, coût, dernière activité,
+  **liste des tâches actives** de l'agent.
+- **Confier une tâche** : formulaire dans la fiche (titre + description optionnelle) → confirmation →
+  `POST http://127.0.0.1:8765/api/task` → `hermes kanban create --assignee <agent> --created-by chantier`
+  → la tâche réelle part dans le board et le gateway la dispatche (≤ 60 s). La réponse affiche
+  `Tâche <id> créée (<statut>) → <agent>`. L'agent doit être un profil Hermes existant.
+- **Échanges récents** : carte en haut à gauche (commentaires, tâches, livraisons, échecs, liens du board),
+  rafraîchie avec les mêmes données.
 - **Vue première personne** : bouton « J'entre » → spawn dans le bâtiment DEV ;
   ZQSD / flèches pour marcher, souris pour regarder (clic pour capturer le pointeur),
   `E` pour ouvrir la fiche de l'agent le plus proche, `Échap` pour revenir.
 - **Navigation** : boutons de vue (ensemble, DEV, MÉDIA, formation) ; vue d'ensemble = étiquettes compactes.
+
+## API du cockpit utilisée
+
+| Méthode | Route | Rôle |
+|---|---|---|
+| GET | `/api/data` | tout l'état (dont `desks[].active_tasks` et `comms`) |
+| POST | `/api/task` | `{assignee, title, body}` → crée une tâche kanban ; validations titre/agent/taille, plafond 20 tâches/min, en-têtes CORS + `OPTIONS` |
+
+## Sécurité et garde-fous
+
+- Serveur en 127.0.0.1 uniquement ; `POST /api/task` valide l'agent contre les profils réels et limite les tailles.
+- Le formulaire demande une confirmation (`confirm`) avant envoi ; côté serveur, 20 créations/minute max.
+- Le cockpit reste en lecture seule pour le reste ; aucune autre écriture n'est exposée.
 
 ## Zones
 
@@ -42,9 +62,9 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
 - **Bureau formation** (conteneur ouvert) : `enseignant`.
 - Décor : grue à tour, clôture/portail, camion, bétonnière, palettes, tuyaux, sable, cônes, barrières, cabane de chantier.
 
-## Limites connues / suite possible
+## Limites connues
 
-- Pas encore de « confier une tâche » depuis la vue (il faudrait un endpoint d'écriture côté cockpit
-  appelant `hermes kanban create`).
 - Collisions réduites aux gros volumes (grue, bétonnière, camion, cabanes, tas) ; on traverse poteaux et bureaux.
 - Modèles 3D procéduraux (pas d'assets externes) — tout tient dans le fichier HTML.
+- « Confier une tâche » crée une vraie tâche : le gateway la dispatche (≤ 60 s). Pas de brouillon ni d'annulation
+  depuis la vue (archiver avec `hermes kanban archive <id>`).
