@@ -19,12 +19,14 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
 import threading
 import time
 import urllib.parse
+import urllib.request
 import webbrowser
 from datetime import datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -652,6 +654,149 @@ _chat_sessions: dict[str, str] = {}
 _chat_guard = threading.Lock()
 
 
+# ---------- message direct rapide : proxy local Hermes (modèle seul, 2–6 s) ----------
+
+PROXY_PORT = 8645
+PROXY_URL = f"http://127.0.0.1:{PROXY_PORT}"
+_proxy_proc = None
+_snap_lock = threading.Lock()
+_snap = {"t": 0.0, "desks": {}}
+_fast_history: dict[str, list[dict]] = {}
+
+
+def proxy_up() -> bool:
+    try:
+        with socket.create_connection(("127.0.0.1", PROXY_PORT), timeout=0.4):
+            return True
+    except OSError:
+        return False
+
+
+def ensure_proxy() -> bool:
+    """Démarre `hermes proxy start` en tâche de fond si le port 8645 ne répond pas."""
+    global _proxy_proc
+    if proxy_up():
+        return True
+    exe = find_hermes()
+    if not exe:
+        return False
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+    try:
+        _proxy_proc = subprocess.Popen(
+            [exe, "proxy", "start", "--port", str(PROXY_PORT)],
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=flags,
+        )
+    except OSError:
+        return False
+    for _ in range(48):
+        time.sleep(0.25)
+        if proxy_up():
+            return True
+    return False
+
+
+def desk_snapshot(hermes: Path, name: str) -> dict:
+    now = time.time()
+    with _snap_lock:
+        if now - _snap["t"] > 12 or name not in _snap["desks"]:
+            try:
+                d = collect(hermes)
+                desks = {x["name"]: x for x in d["desks"]}
+                team = []
+                for x in d["desks"]:
+                    cur = (x.get("current") or {}).get("title")
+                    extra = f" — tâche en cours : « {cur} »" if cur else ""
+                    team.append(f"- {x['name']} ({x.get('role', '')}) : {STATE_FR.get(x.get('state'), '?')}{extra}")
+                comms = [f"- {c.get('from')} → {c.get('to') or '?'} : {str(c.get('text', ''))[:110]}"
+                         for c in (d.get("comms") or [])[:6]]
+                _snap["desks"] = desks
+                _snap["team"] = "\n".join(team)
+                _snap["comms"] = "\n".join(comms)
+                _snap["t"] = now
+            except Exception:
+                pass
+        return dict(_snap["desks"].get(name, {}))
+
+
+STATE_FR = {"working": "au travail", "queued": "en attente", "blocked": "bloqué", "idle": "au repos"}
+
+
+def build_fast_prompt(name: str, desk: dict) -> str:
+    role = desk.get("role") or "Agent"
+    lines = [
+        f"Tu es « {name} », {role}, membre de l'équipe d'agents Hermes de l'utilisateur "
+        "(développement web/mobile/backend, média, formation).",
+        f"Ton état actuel dans le cockpit : {STATE_FR.get(desk.get('state'), 'inconnu')}.",
+    ]
+    tasks = desk.get("active_tasks") or []
+    if tasks:
+        lines.append("Tes tâches actives : " + " ; ".join(f"« {t['title']} » [{t['status']}]" for t in tasks[:5]) + ".")
+    if name == "default":
+        lines.append(
+            "Tu es le chef de projet et l'orchestrateur : tu coordonnes les agents (architecte, dev-web, dev-mobile, qa, "
+            "devops, secu, maintenance, media-lead, video, marketing, enseignant) et tu réponds à l'utilisateur."
+        )
+    lines += [
+        "Réponds en français, directement et sans remplissage (2 à 5 phrases sauf demande contraire).",
+        "Cette conversation est rapide : tu n'as pas d'outils ici. Si l'utilisateur demande une action, "
+        "dis-le en une phrase et rappelle qu'elle peut être lancée via « Confier une tâche » ou la session Hermès complète.",
+    ]
+    team = _snap.get("team")
+    if team:
+        lines.append("Tableau de bord de l'équipe (données du cockpit, à jour) :\n" + team)
+    comms = _snap.get("comms")
+    if comms:
+        lines.append("Derniers échanges sur le board :\n" + comms)
+    return "\n".join(lines)
+
+
+def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
+    assignee = str(payload.get("assignee") or "").strip()
+    message = str(payload.get("message") or "").strip()
+    reset = bool(payload.get("reset"))
+    if not message:
+        return 400, {"ok": False, "error": "message vide"}
+    if len(message) > 4000:
+        return 400, {"ok": False, "error": "message trop long (4000 caractères max)"}
+    if assignee not in valid_assignees(hermes):
+        return 400, {"ok": False, "error": f"agent inconnu : {assignee!r}"}
+    if not ensure_proxy():
+        return 503, {"ok": False, "error": "proxy modèle indisponible (hermes proxy start)"}
+
+    desk = desk_snapshot(hermes, assignee)
+    model = desk.get("model") or "anthropic/claude-sonnet-5.5"
+    history = _fast_history.setdefault(assignee, [])
+    if reset:
+        history.clear()
+    messages = [{"role": "system", "content": build_fast_prompt(assignee, desk)}]
+    messages += history[-16:]
+    messages.append({"role": "user", "content": message})
+    body = json.dumps({"model": model, "messages": messages, "max_tokens": 800}).encode("utf-8")
+    req = urllib.request.Request(
+        PROXY_URL + "/v1/chat/completions", data=body,
+        headers={"Content-Type": "application/json", "Authorization": "Bearer cockpit"},
+    )
+    t0 = time.time()
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return 502, {"ok": False, "error": f"modèle indisponible : {exc}"}
+    try:
+        reply = (data["choices"][0]["message"]["content"] or "").strip()
+    except (KeyError, IndexError, TypeError):
+        return 502, {"ok": False, "error": "réponse du modèle illisible"}
+    if not reply:
+        return 502, {"ok": False, "error": "réponse vide du modèle"}
+    history.append({"role": "user", "content": message})
+    history.append({"role": "assistant", "content": reply})
+    del history[:-24]
+    return 200, {
+        "ok": True, "reply": reply, "elapsed": round(time.time() - t0, 1),
+        "mode": "rapide", "model": model, "resumed": True,
+    }
+
+
 def chat_with_agent(hermes: Path, payload: dict) -> tuple[int, dict]:
     """Message direct à un agent : lance `hermes -p <agent> chat -Q -q <msg>` et renvoie sa réponse.
     La session est reprise au message suivant (--resume) pour garder le fil de la conversation."""
@@ -754,7 +899,10 @@ class Handler(BaseHTTPRequestHandler):
             self._send(400, json.dumps({"ok": False, "error": "objet JSON attendu"}).encode(), "application/json; charset=utf-8")
             return
         if parsed.path == "/api/chat":
-            code, result = chat_with_agent(self.hermes, payload)
+            if payload.get("fast", True):
+                code, result = fast_chat(self.hermes, payload)
+            else:
+                code, result = chat_with_agent(self.hermes, payload)
         else:
             code, result = create_task(self.hermes, payload)
         self._send(code, json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -836,6 +984,7 @@ def main():
     print(f"Cockpit Hermes prêt : {url}")
     print(f"  hermes_home = {Handler.hermes}")
     print("  Ctrl+C pour arrêter")
+    threading.Thread(target=ensure_proxy, daemon=True).start()
     if not args.no_open:
         threading.Thread(target=lambda: (time.sleep(0.6), webbrowser.open(url)), daemon=True).start()
     try:

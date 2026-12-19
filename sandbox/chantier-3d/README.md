@@ -35,10 +35,14 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
   `POST http://127.0.0.1:8765/api/task` → `hermes kanban create --assignee <agent> --created-by chantier`
   → la tâche réelle part dans le board et le gateway la dispatche (≤ 60 s). La réponse affiche
   `Tâche <id> créée (<statut>) → <agent>`. L'agent doit être un profil Hermes existant.
-- **Message direct** : section « Message direct » dans la fiche → `POST http://127.0.0.1:8765/api/chat`
-  → `hermes -p <agent> chat -Q -q "<message>"`. La réponse de l'agent s'affiche dans la conversation
-  (compter 10–40 s). Les messages suivants reprennent la même session Hermes (`--resume <session_id>`,
-  affiché « session reprise ») : le fil de la discussion est conservé. Un seul message à la fois par agent.
+- **Message direct** : section « Message direct » dans la fiche. Deux modes :
+  - **rapide (défaut, 2–6 s)** → `POST /api/chat {fast:true}` → proxy local `hermes proxy start` (port 8645)
+    → l'API du modèle de l'agent avec un prompt compact (rôle, état, tâches actives, tableau de bord de
+    l'équipe, derniers échanges) + l'historique de la conversation. Pas d'outils dans ce mode.
+  - **session Hermès complète** (case à cocher, 20–40 s) → `POST /api/chat {fast:false}` →
+    `hermes -p <agent> chat -Q -q "<message>"` avec `--resume <session_id>` : vraie session de l'agent
+    (mémoire, skills, outils), réponse plus lente car chaque message relance le CLI Hermès (~10 s de démarrage).
+  - Le proxy est démarré automatiquement par le cockpit s'il ne tourne pas (vérifié au démarrage et à chaque message).
 - **Échanges récents** : carte en haut à gauche (commentaires, tâches, livraisons, échecs, liens du board),
   rafraîchie avec les mêmes données.
 - **Vue première personne** : bouton « J'entre » → spawn dans le bâtiment DEV ;
@@ -52,7 +56,7 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
 |---|---|---|
 | GET | `/api/data` | tout l'état (dont `desks[].active_tasks` et `comms`) |
 | POST | `/api/task` | `{assignee, title, body}` → crée une tâche kanban ; validations titre/agent/taille, plafond 20 tâches/min, en-têtes CORS + `OPTIONS` |
-| POST | `/api/chat` | `{assignee, message, reset?}` → message direct à l'agent (`hermes -p <agent> chat -Q -q`) ; réponse `{reply, session_id, elapsed, resumed}`, timeout 240 s, un message à la fois par agent |
+| POST | `/api/chat` | `{assignee, message, fast?, reset?}` → message direct. `fast` (défaut) : proxy 8645 → réponse `{reply, elapsed, mode:"rapide", model}` (~2–6 s). `fast:false` : `hermes -p <agent> chat -Q -q` avec reprise de session (`{reply, session_id, elapsed, resumed}`, 20–40 s) |
 
 ## Sécurité et garde-fous
 
@@ -78,5 +82,6 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
 - Modèles 3D procéduraux (pas d'assets externes) — tout tient dans le fichier HTML.
 - « Confier une tâche » crée une vraie tâche : le gateway la dispatche (≤ 60 s). Pas de brouillon ni d'annulation
   depuis la vue (archiver avec `hermes kanban archive <id>`).
-- Chat direct : réponse attendue en synchrone (pas de streaming), sessions mémorisées côté serveur
-  (perdues au redémarrage du cockpit), historique affiché seulement dans la page (pas de rechargement).
+- Chat : mode rapide sans outils ni mémoire persistante (contexte limité au tableau de bord du cockpit et
+  à l'historique de la page) ; mode complet synchrone (pas de streaming), sessions mémorisées côté serveur
+  (perdues au redémarrage du cockpit).

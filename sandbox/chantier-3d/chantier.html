@@ -80,6 +80,8 @@
   .bub.me { align-self: flex-end; background: rgba(56,189,248,.2); border: 1px solid rgba(56,189,248,.35); }
   .bub.agent { align-self: flex-start; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
   .bub.pending { color: #94a3b8; font-style: italic; }
+  .chat-mode { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; margin: 2px 0 4px; cursor: pointer; }
+  .chat-mode input { width: 13px; height: 13px; flex: none; accent-color: #38bdf8; padding: 0; }
   /* échanges récents */
   .comms { left: 20px; top: 96px; width: 300px; background: rgba(11,13,23,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 10px 12px; backdrop-filter: blur(10px); max-height: 240px; overflow: hidden; }
   .comms h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #9ca3af; }
@@ -143,6 +145,7 @@
       <input id="chatInput" maxlength="4000" placeholder="Écrire à cet agent…" />
       <button class="send chat-send" id="chatSend" type="submit">Envoyer</button>
     </form>
+    <label class="chat-mode"><input type="checkbox" id="chatFull" /> <span>session Hermès complète (outils + mémoire, ~20–40 s)</span></label>
     <div class="msg" id="chatMsg"></div>
   </div>
   <div class="sec">
@@ -751,9 +754,10 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
   if (!LIVE) { msgEl.className = 'msg err'; msgEl.textContent = 'cockpit hors ligne : impossible d\'écrire'; return; }
   if (chatBusy[name]) { msgEl.className = 'msg'; msgEl.textContent = 'déjà en train de répondre…'; return; }
   chatBusy[name] = true;
+  const full = document.getElementById('chatFull').checked;
   const list = (chats[name] = chats[name] || []);
   list.push({ who: 'me', text });
-  list.push({ who: 'agent', text: '… l\'agent répond (10–40 s)', pending: true });
+  list.push({ who: 'agent', text: full ? '… session Hermès complète en cours (outils + mémoire, 20–40 s)' : '… l\'agent répond (2–6 s)', pending: true });
   input.value = '';
   renderChat(name);
   msgEl.className = 'msg'; msgEl.textContent = '';
@@ -762,7 +766,7 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
     const r = await fetch(COCKPIT.replace('/api/data', '/api/chat'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ assignee: name, message: text }),
+      body: JSON.stringify({ assignee: name, message: text, fast: !full }),
     });
     const res = await r.json().catch(() => ({ ok: false, error: 'réponse illisible' }));
     const cur = chats[name];
@@ -770,7 +774,9 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
     if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
     cur.push({ who: 'agent', text: res.reply || '(réponse vide)' });
     msgEl.className = 'msg ok';
-    msgEl.textContent = `réponse en ${res.elapsed} s · ${res.resumed ? 'session reprise' : 'nouvelle session'}`;
+    msgEl.textContent = res.mode === 'rapide'
+      ? `réponse en ${res.elapsed} s · rapide (${res.model || 'modèle'})`
+      : `réponse en ${res.elapsed} s · ${res.resumed ? 'session Hermès reprise' : 'nouvelle session Hermès'}`;
   } catch (err) {
     const cur = chats[name];
     if (cur.length && cur[cur.length - 1].pending) cur.pop();
