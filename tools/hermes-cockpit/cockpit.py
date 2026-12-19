@@ -723,7 +723,35 @@ def desk_snapshot(hermes: Path, name: str) -> dict:
 STATE_FR = {"working": "au travail", "queued": "en attente", "blocked": "bloqué", "idle": "au repos"}
 
 
-def build_fast_prompt(name: str, desk: dict) -> str:
+_proj_cache = {"t": 0.0, "text": ""}
+
+
+def project_context(hermes: Path) -> str:
+    """Extrait la mémoire projets : coffre Obsidian (Projets.md) + MEMORY.md de l'équipe."""
+    now = time.time()
+    if now - _proj_cache["t"] < 60:
+        return _proj_cache["text"]
+    parts = []
+    v = vault_path(hermes)
+    if v and (v / "Projets.md").exists():
+        try:
+            parts.append((v / "Projets.md").read_text(encoding="utf-8", errors="replace").strip()[:900])
+        except OSError:
+            pass
+    mem = hermes / "memories" / "MEMORY.md"
+    if mem.exists():
+        try:
+            body = mem.read_text(encoding="utf-8", errors="replace").replace("\r", "").strip()
+            parts.append("Mémoire de l'équipe :\n" + body[:1900])
+        except OSError:
+            pass
+    text = "\n\n".join(parts)
+    _proj_cache["t"] = now
+    _proj_cache["text"] = text
+    return text
+
+
+def build_fast_prompt(name: str, desk: dict, hermes: Path) -> str:
     lines = [
         f"Tu es « {name} », {desk.get('role') or 'Agent'} de l'équipe d'agents Hermes (dev web/mobile/backend, média, formation). "
         f"État cockpit : {STATE_FR.get(desk.get('state'), 'inconnu')}.",
@@ -744,6 +772,9 @@ def build_fast_prompt(name: str, desk: dict) -> str:
     comms = _snap.get("comms")
     if comms:
         lines.append("Derniers échanges :\n" + comms)
+    ctx = project_context(hermes)
+    if ctx:
+        lines.append("Projets et mémoire de l'équipe (à utiliser pour répondre précisément) :\n" + ctx)
     return "\n".join(lines)
 
 
@@ -799,7 +830,7 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     history = _fast_history.setdefault(assignee, [])
     if reset:
         history.clear()
-    messages = [{"role": "system", "content": build_fast_prompt(assignee, desk)}]
+    messages = [{"role": "system", "content": build_fast_prompt(assignee, desk, hermes)}]
     messages += history[-10:]
     messages.append({"role": "user", "content": message})
     t0 = time.time()

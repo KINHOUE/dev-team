@@ -43,6 +43,9 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
     tableau de bord de l'équipe sur une ligne, 3 derniers échanges) + l'historique de la conversation
     (10 messages), `max_tokens 220`, outil `confier_tache` disponible. Plancher réseau + modèle mesuré :
     ~1,3 s ; en dessous d'1 s c'est impossible avec cette API distante. Pas d'outils shell dans ce mode.
+    **Mémoire projets** : le prompt inclut le contenu de `Obsidian Vault/Projets.md` et de
+    `memories/MEMORY.md` (extraits, cache 60 s) → il connaît les projets (Todo App v2 Finances, extension
+    Relance auto, Cockpit, dépôt GitHub…).
   - **session Hermès complète** (case à cocher, 20–40 s) → `POST /api/chat {fast:false}` →
     `hermes -p <agent> chat -Q -q "<message>"` avec `--resume <session_id>` : vraie session de l'agent
     (mémoire, skills, outils), réponse plus lente car chaque message relance le CLI Hermès (~10 s de démarrage).
