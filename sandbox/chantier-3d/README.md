@@ -19,7 +19,8 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
    python C:/Users/PC/dev-team/tools/hermes-cockpit/cockpit.py --no-open --port 8765
    ```
    Le cockpit renvoie `Access-Control-Allow-Origin: *` pour que la page locale puisse lire l'API.
-2. Ouvrir `chantier.html` dans Chrome (double-clic). Le bandeau passe en vert « données live · cockpit ».
+2. Ouvrir dans Chrome : **http://127.0.0.1:8765/chantier** (ou double-clic sur `chantier.html`).
+   Le bandeau passe en vert « données live · cockpit ».
    Sans cockpit : bandeau orange « mode démo » (mêmes agents, états fictifs).
 
 ## Ce que montre la v3

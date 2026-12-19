@@ -705,6 +705,12 @@ class Handler(BaseHTTPRequestHandler):
         elif parsed.path in ("/bureau", "/bureau.html"):
             page = (HERE / "bureau.html").read_bytes()
             self._send(200, page, "text/html; charset=utf-8")
+        elif parsed.path in ("/chantier", "/chantier.html", "/chantier-3d"):
+            target = HERE.parent.parent / "sandbox" / "chantier-3d" / "chantier.html"
+            if target.exists():
+                self._send(200, target.read_bytes(), "text/html; charset=utf-8")
+            else:
+                self._send(404, b"chantier-3d introuvable (sandbox/chantier-3d/chantier.html)", "text/plain")
         elif parsed.path == "/api/data":
             self._send(200, json.dumps(collect(self.hermes)).encode(), "application/json; charset=utf-8")
         elif parsed.path == "/api/vault/search":
