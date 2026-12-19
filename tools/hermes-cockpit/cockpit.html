@@ -1,0 +1,274 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cockpit Hermes</title>
+<style>
+  :root {
+    --bg: #0b0d17; --card: #12141f; --card2: #171a28; --line: rgba(255,255,255,.08);
+    --ink: #f4f4f5; --muted: #8b93a7; --accent: #38bdf8; --ok: #22c55e; --warn: #f59e0b; --err: #f87171; --violet: #8b5cf6;
+    font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: radial-gradient(900px 500px at 85% -10%, rgba(56,189,248,.12), transparent 70%), var(--bg); color: var(--ink); -webkit-font-smoothing: antialiased; }
+  header { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 28px; background: rgba(11,13,23,.8); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  .brand { font-weight: 800; letter-spacing: .16em; font-size: 13px; }
+  .brand span { color: var(--accent); }
+  .head-right { display: flex; align-items: center; gap: 14px; font-size: 12.5px; color: var(--muted); }
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--line); background: var(--card); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .dot.ok { background: var(--ok); box-shadow: 0 0 8px rgba(34,197,94,.7); }
+  .dot.err { background: var(--err); }
+  button { font: inherit; color: var(--ink); background: var(--card2); border: 1px solid var(--line); border-radius: 9px; padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: rgba(255,255,255,.25); }
+  main { max-width: 1280px; margin: 0 auto; padding: 24px 28px 60px; display: grid; gap: 18px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+  .kpi { background: linear-gradient(180deg, var(--card2), var(--card)); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .kpi .label { font-size: 11.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .kpi .value { font-size: 28px; font-weight: 800; letter-spacing: -.02em; }
+  .kpi .sub { margin-top: 6px; font-size: 12px; color: var(--muted); }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px 20px; min-width: 0; }
+  .card h2 { margin: 0 0 14px; font-size: 14px; letter-spacing: .02em; display: flex; align-items: center; gap: 8px; }
+  .card h3 { margin: 18px 0 8px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .1em; font-weight: 600; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(56,189,248,.14); color: var(--accent); font-weight: 600; }
+  .empty { color: var(--muted); font-size: 13px; padding: 10px 0; }
+  /* live */
+  .live-row { display: grid; grid-template-columns: 10px 92px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .live-row > div { min-width: 0; }
+  .live-row:last-child { border-bottom: 0; }
+  .live-row .title { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .live-row .meta { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .agent { font-size: 11.5px; font-weight: 600; padding: 3px 8px; border-radius: 8px; background: rgba(139,92,246,.16); color: #c4b5fd; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; padding: 3px 8px; border-radius: 7px; white-space: nowrap; }
+  .status.running { background: rgba(34,197,94,.16); color: #86efac; }
+  .status.ready, .status.todo, .status.scheduled { background: rgba(56,189,248,.14); color: #7dd3fc; }
+  .status.blocked { background: rgba(248,113,113,.16); color: #fca5a5; }
+  .status.review { background: rgba(245,158,11,.16); color: #fcd34d; }
+  /* bars */
+  .bar-row { display: grid; grid-template-columns: 120px 1fr 78px; gap: 10px; align-items: center; padding: 5px 0; font-size: 12.5px; }
+  .bar-row .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #d4d4d8; }
+  .bar { height: 8px; border-radius: 999px; background: rgba(255,255,255,.06); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--violet)); }
+  .bar-row .val { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+  /* tables */
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th { text-align: left; color: var(--muted); font-weight: 600; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 8px; border-bottom: 1px solid rgba(255,255,255,.04); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.clip { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+  .chip { display: inline-flex; gap: 6px; padding: 3px 9px; border-radius: 999px; background: var(--card2); border: 1px solid var(--line); font-size: 11.5px; margin: 0 6px 6px 0; }
+  .chip b { color: var(--ink); }
+  /* vault */
+  .vault-search { display: flex; gap: 8px; margin-bottom: 10px; }
+  input[type=search] { flex: 1; font: inherit; color: var(--ink); background: var(--card2); border: 1px solid var(--line); border-radius: 9px; padding: 7px 11px; }
+  .note-list { display: flex; flex-direction: column; gap: 4px; max-height: 240px; overflow: auto; }
+  .note { text-align: left; background: transparent; border: 0; padding: 6px 8px; border-radius: 8px; font-size: 12.5px; color: #d4d4d8; display: flex; justify-content: space-between; gap: 10px; }
+  .note:hover { background: var(--card2); }
+  .note small { color: var(--muted); white-space: nowrap; }
+  pre.reader { margin: 12px 0 0; padding: 12px; background: #0d0f19; border: 1px solid var(--line); border-radius: 10px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; max-height: 260px; overflow: auto; }
+  .muted { color: var(--muted); }
+  @media (max-width: 960px) {
+    .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .grid2 { grid-template-columns: 1fr; }
+    header { flex-wrap: wrap; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">◆ HERMES <span>COCKPIT</span></div>
+  <div class="head-right">
+    <span class="pill"><span id="gwDot" class="dot"></span><span id="gwTxt">gateway…</span></span>
+    <span id="stamp">—</span>
+    <label><input type="checkbox" id="auto" checked /> auto 5 s</label>
+    <button id="refresh">Rafraîchir</button>
+  </div>
+</header>
+
+<main>
+  <section class="kpis" id="kpis"></section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Agents en direct <span class="badge" id="liveCount">0</span></h2>
+      <div id="live"></div>
+    </div>
+    <div class="card">
+      <h2>Activité du board</h2>
+      <div id="board"></div>
+      <h3>Derniers runs</h3>
+      <div id="runs"></div>
+    </div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Dépense par agent</h2>
+      <div id="byAgent"></div>
+    </div>
+    <div class="card">
+      <h2>Dépense par modèle</h2>
+      <div id="byModel"></div>
+      <h3>Par origine</h3>
+      <div id="bySource"></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Dernières sessions</h2>
+    <div style="overflow-x:auto"><table id="sessions"></table></div>
+  </section>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Mémoire Obsidian</h2>
+      <div id="vaultInfo" class="muted" style="font-size:12.5px;margin-bottom:10px"></div>
+      <div class="vault-search">
+        <input type="search" id="vaultQuery" placeholder="Rechercher dans les notes…" />
+      </div>
+      <div class="note-list" id="vaultList"></div>
+      <pre class="reader" id="vaultReader" style="display:none"></pre>
+    </div>
+    <div class="card">
+      <h2>Profils &amp; modèles</h2>
+      <div id="profiles"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const usd = (v) => (Number(v) || 0).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' $';
+const num = (v) => (Number(v) || 0).toLocaleString('fr-FR');
+const ktok = (v) => { v = Number(v) || 0; return v >= 1e6 ? (v / 1e6).toFixed(1) + ' M' : v >= 1e3 ? Math.round(v / 1e3) + ' k' : String(v); };
+const dur = (s) => { s = Math.max(0, Math.round(s || 0)); if (s < 60) return s + ' s'; if (s < 3600) return Math.floor(s / 60) + ' min ' + (s % 60) + ' s'; return Math.floor(s / 3600) + ' h ' + Math.floor((s % 3600) / 60) + ' min'; };
+const ago = (sec) => { if (sec == null) return '—'; if (sec < 60) return 'il y a ' + Math.round(sec) + ' s'; if (sec < 3600) return 'il y a ' + Math.round(sec / 60) + ' min'; if (sec < 86400) return 'il y a ' + Math.round(sec / 3600) + ' h'; return 'il y a ' + Math.round(sec / 86400) + ' j'; };
+const dt = (ts) => ts ? new Date(ts * 1000).toLocaleString('fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+function kpiCard(label, k, sub) {
+  return `<div class="kpi"><div class="label">${label}</div><div class="value">${usd(k.cost)}</div>
+    <div class="sub">${k.sessions} session(s) · ${num(k.calls)} appels API<br>${ktok(k.input)} tokens in · ${ktok(k.output)} out${sub || ''}</div></div>`;
+}
+
+function bars(el, items) {
+  if (!items || !items.length) { el.innerHTML = '<div class="empty">Aucune donnée</div>'; return; }
+  const max = Math.max(...items.map((i) => i.cost), 0.0001);
+  el.innerHTML = items.map((i) => `<div class="bar-row"><span class="name" title="${esc(i.key)}">${esc(i.key)}</span>
+    <span class="bar"><i style="width:${Math.max(2, (i.cost / max) * 100)}%"></i></span>
+    <span class="val">${usd(i.cost)} · ${i.sessions}</span></div>`).join('');
+}
+
+function render(d) {
+  const g = d.gateway;
+  $('gwDot').className = 'dot ' + (g.alive ? 'ok' : 'err');
+  $('gwTxt').textContent = g.alive ? `gateway actif · pid ${g.pid}` : 'gateway arrêté';
+  $('stamp').textContent = 'mis à jour à ' + new Date(d.generated_at * 1000).toLocaleTimeString('fr-FR');
+
+  $('kpis').innerHTML =
+    kpiCard("Aujourd'hui", d.kpis.today) +
+    kpiCard('7 jours', d.kpis.week) +
+    kpiCard('30 jours', d.kpis.month) +
+    kpiCard('Total', d.kpis.total);
+
+  // live
+  $('liveCount').textContent = d.live.length;
+  $('live').innerHTML = d.live.length
+    ? d.live.map((t) => `<div class="live-row">
+        <span class="dot ${t.worker_alive ? 'ok' : (t.status === 'blocked' ? 'err' : '')}" title="${t.worker_alive ? 'worker vivant (pid ' + t.worker_pid + ')' : 'aucun worker actif'}"></span>
+        <span class="agent" title="${esc(t.agent)}">${esc(t.agent)}</span>
+        <div><div class="title" title="${esc(t.title)}">${esc(t.title)}</div>
+          <div class="meta">${ago(t.heartbeat_age)}${t.last_error ? ' · ' + esc(t.last_error.slice(0, 90)) : ''}</div></div>
+        <span class="status ${esc(t.status)}">${esc(t.status)}</span>
+      </div>`).join('')
+    : '<div class="empty">Aucune tâche en cours. Les agents sont au repos.</div>';
+
+  // board
+  const bs = Object.entries(d.kanban.by_status || {}).map(([k, v]) => `<span class="chip"><b>${v}</b> ${esc(k)}</span>`).join('');
+  const ba = Object.entries(d.kanban.by_assignee || {}).map(([k, v]) => `<span class="chip">${esc(k)} <b>${v}</b></span>`).join('');
+  $('board').innerHTML = `<div>${bs || '<span class="muted">board vide</span>'}</div><div style="margin-top:8px">${ba}</div>`;
+
+  // runs
+  const runs = d.recent_runs || [];
+  $('runs').innerHTML = runs.length
+    ? `<table><tbody>${runs.map((r) => `<tr>
+        <td><span class="status ${r.outcome === 'done' || r.status === 'done' ? 'running' : 'blocked'}">${esc(r.outcome || r.status)}</span></td>
+        <td>${esc(r.profile)}<div class="muted" style="font-size:11px">${esc(r.task_id)}</div></td>
+        <td class="num">${dt(r.started_at)}</td>
+        <td class="num">${r.ended_at && r.started_at ? dur(r.ended_at - r.started_at) : '—'}</td>
+        <td class="clip" title="${esc(r.summary || r.error || '')}">${esc((r.summary || r.error || '').slice(0, 80))}</td></tr>`).join('')}</tbody></table>`
+    : '<div class="empty">Aucun run enregistré</div>';
+
+  bars($('byAgent'), d.by_agent);
+  bars($('byModel'), d.by_model);
+  bars($('bySource'), d.by_source);
+
+  $('sessions').innerHTML = `<thead><tr><th>Date</th><th>Session</th><th>Agent</th><th>Modèle</th><th class="num">Tokens in/out</th><th class="num">Durée</th><th class="num">Coût</th></tr></thead><tbody>` +
+    d.sessions.map((s) => `<tr>
+      <td class="num">${dt(s.started_at)}</td>
+      <td>${esc(s.title)}<div class="muted" style="font-size:11px">${esc(s.source)} · ${s.messages} msg · ${s.calls} appels</div></td>
+      <td><span class="agent">${esc(s.agent)}</span></td>
+      <td>${esc(s.model)}</td>
+      <td class="num">${ktok(s.tokens_in)} / ${ktok(s.tokens_out)}</td>
+      <td class="num">${dur(s.duration)}</td>
+      <td class="num">${usd(s.cost)}</td></tr>`).join('') + '</tbody>';
+
+  // vault
+  const v = d.vault;
+  $('vaultInfo').innerHTML = v.found
+    ? `${v.notes} note(s) · <code>${esc(v.path)}</code>`
+    : `Aucun coffre détecté. Créez <code>${esc(v.path || '~/Documents/Obsidian Vault')}</code> ou définissez OBSIDIAN_VAULT_PATH.`;
+  if (!v.found) $('vaultList').innerHTML = '';
+  else if (!$('vaultQuery').value.trim()) {
+    $('vaultList').innerHTML = v.recent.map((n) => noteRow(n.path, ago(d.generated_at - n.mtime))).join('') || '<div class="empty">Coffre vide</div>';
+  }
+
+  // profiles
+  $('profiles').innerHTML = d.profiles.map((p) => `<div class="bar-row" style="grid-template-columns: 110px 1fr auto">
+      <span class="name">${esc(p.name)}</span><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(p.model)}</span>
+      <span class="val">${esc(p.provider)}</span></div>`).join('');
+}
+
+const noteRow = (path, meta) => `<button class="note" data-path="${esc(path)}"><span>${esc(path)}</span><small>${esc(meta || '')}</small></button>`;
+
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('.note');
+  if (!b) return;
+  const r = await fetch('/api/vault/note?path=' + encodeURIComponent(b.dataset.path)).then((x) => x.json());
+  const pre = $('vaultReader');
+  pre.style.display = 'block';
+  pre.textContent = r.content || '(note vide)';
+});
+
+let timer = null;
+const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
+$('vaultQuery').addEventListener('input', debounce(async (e) => {
+  const q = e.target.value.trim();
+  if (!q) { load(); return; }
+  const hits = await fetch('/api/vault/search?q=' + encodeURIComponent(q)).then((x) => x.json());
+  $('vaultList').innerHTML = hits.length
+    ? hits.map((h) => `<button class="note" data-path="${esc(h.path)}"><span>${esc(h.path)}<div class="muted" style="font-size:11px;white-space:normal">${esc(h.snippet)}</div></span></button>`).join('')
+    : '<div class="empty">Aucun résultat</div>';
+}, 250));
+
+async function load() {
+  try {
+    const d = await fetch('/api/data').then((r) => r.json());
+    render(d);
+  } catch (err) {
+    $('stamp').textContent = 'hors ligne';
+  }
+}
+$('refresh').addEventListener('click', load);
+$('auto').addEventListener('change', () => {
+  if (timer) clearInterval(timer);
+  timer = $('auto').checked ? setInterval(load, 5000) : null;
+});
+load();
+timer = setInterval(load, 5000);
+</script>
+</body>
+</html>

@@ -1,0 +1,504 @@
+#!/usr/bin/env python3
+"""Cockpit Hermes — tableau de bord local (coûts, agents en direct, mémoire Obsidian).
+
+Lit en LECTURE SEULE les bases de Hermes (state.db, kanban.db) et le coffre Obsidian.
+Aucune dépendance externe : bibliothèque standard Python uniquement.
+
+Usage :
+  python cockpit.py            # serveur + ouvre le navigateur sur http://127.0.0.1:8765
+  python cockpit.py --no-open  # serveur seulement
+  python cockpit.py --text     # résumé texte dans la console (sans serveur)
+  python cockpit.py --port 9000
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import html
+import json
+import os
+import re
+import sqlite3
+import sys
+import threading
+import time
+import urllib.parse
+import webbrowser
+from datetime import datetime, timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PORT = 8765
+
+
+# --------------------------------------------------------------------------- utils
+
+def hermes_home() -> Path:
+    env = os.environ.get("HERMES_HOME")
+    if env and Path(env).exists():
+        return Path(env)
+    for cand in [Path.home() / ".hermes", Path(os.environ.get("LOCALAPPDATA", "")) / "hermes"]:
+        if cand.exists():
+            return cand
+    return Path.home() / ".hermes"
+
+
+def vault_path(hermes: Path) -> Path | None:
+    """Coffre Obsidian : variable d'environnement, .env Hermes, puis chemin par défaut."""
+    candidates = []
+    if os.environ.get("OBSIDIAN_VAULT_PATH"):
+        candidates.append(os.environ["OBSIDIAN_VAULT_PATH"])
+    env_file = hermes / ".env"
+    if env_file.exists():
+        for line in env_file.read_text(encoding="utf-8", errors="replace").splitlines():
+            if line.strip().startswith("OBSIDIAN_VAULT_PATH="):
+                candidates.append(line.split("=", 1)[1].strip().strip('"').strip("'"))
+    candidates.append(str(Path.home() / "Documents" / "Obsidian Vault"))
+    for c in candidates:
+        if c and Path(c).expanduser().is_dir():
+            return Path(c).expanduser()
+    return None
+
+
+def connect_ro(path: Path) -> sqlite3.Connection | None:
+    if not path.exists():
+        return None
+    try:
+        con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True, timeout=3)
+        con.row_factory = sqlite3.Row
+        return con
+    except sqlite3.Error:
+        return None
+
+
+def rows(con, sql, params=()):
+    if con is None:
+        return []
+    try:
+        return [dict(r) for r in con.execute(sql, params)]
+    except sqlite3.Error:
+        return []
+
+
+def pid_alive(pid) -> bool:
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if os.name == "nt":
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        handle = ctypes.windll.kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        if not handle:
+            return False
+        code = ctypes.c_ulong()
+        ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(code))
+        ctypes.windll.kernel32.CloseHandle(handle)
+        return code.value == 259  # STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
+def norm_title(text: str | None) -> str:
+    t = (text or "").replace("…", "").replace("...", "").split(" · ")[0]
+    return " ".join(t.lower().split())[:48]
+
+
+def parse_model(config: Path) -> dict:
+    if not config.exists():
+        return {}
+    txt = config.read_text(encoding="utf-8", errors="replace")
+    model = re.search(r"^\s*default:\s*[\"']?([^\s\"'#]+)", txt, re.M)
+    provider = re.search(r"^\s*provider:\s*[\"']?([^\s\"'#]+)", txt, re.M)
+    return {"model": model.group(1) if model else "", "provider": provider.group(1) if provider else ""}
+
+
+# --------------------------------------------------------------------------- data
+
+def collect(hermes: Path | None = None) -> dict:
+    hermes = hermes or hermes_home()
+    now = time.time()
+    state = connect_ro(hermes / "state.db")
+    kanban = connect_ro(hermes / "kanban.db")
+
+    sessions = rows(
+        state,
+        """select id, source, profile_name, model, billing_provider,
+                  coalesce(input_tokens,0) as input_tokens, coalesce(output_tokens,0) as output_tokens,
+                  coalesce(cache_read_tokens,0) as cache_read_tokens, coalesce(cache_write_tokens,0) as cache_write_tokens,
+                  coalesce(reasoning_tokens,0) as reasoning_tokens,
+                  coalesce(actual_cost_usd, estimated_cost_usd, 0) as cost,
+                  cost_status, started_at, coalesce(last_activity_at, started_at) as last_activity_at,
+                  title, source, coalesce(message_count,0) as message_count,
+                  coalesce(tool_call_count,0) as tool_call_count, coalesce(api_call_count,0) as api_call_count
+           from sessions order by started_at desc limit 800""",
+    )
+    tasks = rows(
+        kanban,
+        """select id, title, assignee, status, priority, created_by, created_at, started_at, completed_at,
+                  worker_pid, last_heartbeat_at, current_run_id, session_id, model_override, last_failure_error,
+                  consecutive_failures, block_kind
+           from tasks order by coalesce(created_at, 0) desc""",
+    )
+    runs = rows(
+        kanban,
+        """select id, task_id, profile, status, outcome, started_at, ended_at, last_heartbeat_at,
+                  worker_pid, error, summary
+           from task_runs order by coalesce(started_at, 0) desc limit 60""",
+    )
+    events = rows(
+        kanban,
+        "select task_id, kind, payload, created_at from task_events order by id desc limit 400",
+    )
+
+    # --- rattachement session -> tâche (les workers kanban reprennent le titre de la tâche)
+    task_by_title = {}
+    for t in tasks:
+        key = norm_title(t["title"])
+        if key and key not in task_by_title:
+            task_by_title[key] = t
+
+    def task_for(session):
+        if session["source"] not in ("kanban", "cron"):
+            return None
+        key = norm_title(session.get("title"))
+        if not key:
+            return None
+        if key in task_by_title:
+            return task_by_title[key]
+        for k, t in task_by_title.items():
+            if k.startswith(key[:28]) or key.startswith(k[:28]):
+                return t
+        return None
+
+    for s in sessions:
+        t = task_for(s)
+        s["agent"] = (t["assignee"] if t else None) or s.get("profile_name") or "default"
+        s["task_title"] = t["title"] if t else s.get("title") or ""
+
+    # --- KPI de dépense
+    day0 = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+
+    def total(pred):
+        sel = [s for s in sessions if pred(s)]
+        return {
+            "cost": round(sum(float(s["cost"] or 0) for s in sel), 4),
+            "sessions": len(sel),
+            "input": sum(int(s["input_tokens"] or 0) for s in sel),
+            "output": sum(int(s["output_tokens"] or 0) for s in sel),
+            "cache_read": sum(int(s["cache_read_tokens"] or 0) for s in sel),
+            "api_calls": sum(int(s["api_call_count"] or 0) for s in sel),
+        }
+
+    kpis = {
+        "today": total(lambda s: (s["started_at"] or 0) >= day0),
+        "week": total(lambda s: (s["started_at"] or 0) >= now - 7 * 86400),
+        "month": total(lambda s: (s["started_at"] or 0) >= now - 30 * 86400),
+        "total": total(lambda s: True),
+    }
+
+    # --- agrégations
+    def group(keyfn):
+        acc = {}
+        for s in sessions:
+            k = keyfn(s) or "—"
+            a = acc.setdefault(k, {"key": k, "cost": 0.0, "sessions": 0, "tokens": 0, "calls": 0})
+            a["cost"] += float(s["cost"] or 0)
+            a["sessions"] += 1
+            a["tokens"] += int(s["input_tokens"] or 0) + int(s["output_tokens"] or 0)
+            a["calls"] += int(s["api_call_count"] or 0)
+        out = sorted(acc.values(), key=lambda x: -x["cost"])
+        for a in out:
+            a["cost"] = round(a["cost"], 4)
+        return out
+
+    by_agent = group(lambda s: s["agent"])
+    by_model = group(lambda s: s.get("model"))
+    by_source = group(lambda s: s.get("source"))
+
+    # --- agents en direct
+    active_states = ("running", "ready", "scheduled", "todo", "review", "blocked")
+    runs_by_task = {}
+    for r in runs:
+        runs_by_task.setdefault(r["task_id"], []).append(r)
+
+    live = []
+    for t in tasks:
+        if t["status"] not in active_states:
+            continue
+        last_run = (runs_by_task.get(t["id"]) or [None])[0]
+        pid = t.get("worker_pid") or (last_run or {}).get("worker_pid")
+        hb = t.get("last_heartbeat_at") or (last_run or {}).get("last_heartbeat_at")
+        live.append(
+            {
+                "id": t["id"],
+                "title": t["title"],
+                "agent": t["assignee"] or "—",
+                "status": t["status"],
+                "priority": t["priority"],
+                "created_at": t["created_at"],
+                "started_at": t["started_at"],
+                "heartbeat_age": round(now - float(hb)) if hb else None,
+                "worker_alive": pid_alive(pid) if pid else False,
+                "worker_pid": pid,
+                "last_error": t.get("last_failure_error"),
+                "run_status": (last_run or {}).get("status"),
+                "run_outcome": (last_run or {}).get("outcome"),
+                "model_override": t.get("model_override"),
+            }
+        )
+    live.sort(key=lambda x: (0 if x["status"] == "running" else 1, -(x["created_at"] or 0)))
+
+    kanban_summary = {
+        "by_status": {},
+        "by_assignee": {},
+        "total": len(tasks),
+    }
+    for t in tasks:
+        kanban_summary["by_status"][t["status"]] = kanban_summary["by_status"].get(t["status"], 0) + 1
+        a = t["assignee"] or "—"
+        kanban_summary["by_assignee"][a] = kanban_summary["by_assignee"].get(a, 0) + 1
+
+    # --- profils
+    profiles = []
+    prof_dir = hermes / "profiles"
+    roots = [("default", hermes)] + [(d.name, d) for d in sorted(prof_dir.iterdir()) if d.is_dir()] if prof_dir.exists() else [("default", hermes)]
+    for name, d in roots:
+        info = parse_model(d / "config.yaml")
+        profiles.append({"name": name, "model": info.get("model", ""), "provider": info.get("provider", "")})
+
+    # --- gateway
+    gw_pid = None
+    pid_file = hermes / "gateway.pid"
+    if pid_file.exists():
+        raw = pid_file.read_text(encoding="utf-8", errors="replace").strip()
+        try:
+            gw_pid = int(json.loads(raw).get("pid"))
+        except (ValueError, TypeError, json.JSONDecodeError):
+            m = re.search(r"\d+", raw)
+            gw_pid = int(m.group()) if m else None
+
+    # --- Obsidian
+    vault = vault_path(hermes)
+    notes = []
+    vault_info = {"path": str(vault) if vault else "", "found": bool(vault), "notes": 0, "recent": []}
+    if vault:
+        md = []
+        for p in vault.rglob("*.md"):
+            if any(part.startswith(".") for part in p.relative_to(vault).parts):
+                continue
+            try:
+                st = p.stat()
+            except OSError:
+                continue
+            md.append((st.st_mtime, p.relative_to(vault).as_posix(), st.st_size))
+        md.sort(reverse=True)
+        vault_info["notes"] = len(md)
+        vault_info["recent"] = [
+            {"path": rel, "mtime": mtime, "size": size} for mtime, rel, size in md[:12]
+        ]
+
+    recent_sessions = []
+    for s in sessions[:18]:
+        start = s.get("started_at") or 0
+        last = s.get("last_activity_at") or start
+        recent_sessions.append(
+            {
+                "id": s["id"],
+                "title": (s.get("task_title") or s.get("title") or "(sans titre)")[:90],
+                "agent": s["agent"],
+                "model": s.get("model") or "—",
+                "source": s.get("source") or "—",
+                "cost": round(float(s["cost"] or 0), 4),
+                "tokens_in": int(s["input_tokens"] or 0),
+                "tokens_out": int(s["output_tokens"] or 0),
+                "started_at": start,
+                "duration": max(0, round(float(last) - float(start))) if start else 0,
+                "messages": int(s.get("message_count") or 0),
+                "calls": int(s.get("api_call_count") or 0),
+            }
+        )
+
+    for con in (state, kanban):
+        if con:
+            con.close()
+
+    return {
+        "generated_at": now,
+        "hermes_home": str(hermes),
+        "gateway": {"pid": gw_pid, "alive": pid_alive(gw_pid) if gw_pid else False},
+        "kpis": kpis,
+        "by_agent": by_agent[:12],
+        "by_model": by_model[:10],
+        "by_source": by_source,
+        "live": live[:20],
+        "recent_runs": [
+            {
+                "task_id": r["task_id"],
+                "profile": r["profile"],
+                "status": r["status"],
+                "outcome": r["outcome"],
+                "started_at": r["started_at"],
+                "ended_at": r["ended_at"],
+                "error": (r.get("error") or "")[:160],
+                "summary": (r.get("summary") or "")[:200],
+            }
+            for r in runs[:10]
+        ],
+        "kanban": kanban_summary,
+        "profiles": profiles,
+        "sessions": recent_sessions,
+        "vault": vault_info,
+    }
+
+
+# --------------------------------------------------------------------------- vault
+
+def vault_list(hermes: Path) -> list[dict]:
+    v = vault_path(hermes)
+    if not v:
+        return []
+    out = []
+    for p in v.rglob("*.md"):
+        if any(part.startswith(".") for part in p.relative_to(v).parts):
+            continue
+        try:
+            st = p.stat()
+        except OSError:
+            continue
+        out.append({"path": p.relative_to(v).as_posix(), "mtime": st.st_mtime, "size": st.st_size})
+    out.sort(key=lambda x: -x["mtime"])
+    return out
+
+
+def vault_search(hermes: Path, query: str) -> list[dict]:
+    v = vault_path(hermes)
+    if not v or not query.strip():
+        return []
+    needle = query.lower()
+    hits = []
+    for item in vault_list(hermes):
+        p = v / item["path"]
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        low = text.lower()
+        idx = low.find(needle)
+        if idx >= 0 or needle in item["path"].lower():
+            snippet = text[max(0, idx - 60): idx + 140].replace("\n", " ") if idx >= 0 else ""
+            hits.append({"path": item["path"], "snippet": snippet.strip()})
+        if len(hits) >= 25:
+            break
+    return hits
+
+
+def vault_read(hermes: Path, rel: str) -> str:
+    v = vault_path(hermes)
+    if not v:
+        return ""
+    target = (v / rel).resolve()
+    if not str(target).startswith(str(v.resolve())) or target.suffix.lower() != ".md" or not target.exists():
+        return ""
+    return target.read_text(encoding="utf-8", errors="replace")[:20000]
+
+
+# --------------------------------------------------------------------------- HTTP
+
+class Handler(BaseHTTPRequestHandler):
+    hermes = hermes_home()
+
+    def log_message(self, *args):  # silence
+        pass
+
+    def _send(self, code: int, body: bytes, ctype: str):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path in ("/", "/index.html"):
+            page = (HERE / "cockpit.html").read_bytes()
+            self._send(200, page, "text/html; charset=utf-8")
+        elif parsed.path == "/api/data":
+            self._send(200, json.dumps(collect(self.hermes)).encode(), "application/json; charset=utf-8")
+        elif parsed.path == "/api/vault/search":
+            q = qs.get("q", [""])[0]
+            self._send(200, json.dumps(vault_search(self.hermes, q)).encode(), "application/json; charset=utf-8")
+        elif parsed.path == "/api/vault/note":
+            rel = qs.get("path", [""])[0]
+            self._send(200, json.dumps({"path": rel, "content": vault_read(self.hermes, rel)}).encode(), "application/json; charset=utf-8")
+        else:
+            self._send(404, b"not found", "text/plain")
+
+
+# --------------------------------------------------------------------------- texte
+
+def fmt_usd(v: float) -> str:
+    return f"{v:,.2f} $".replace(",", " ")
+
+
+def print_text(data: dict):
+    k = data["kpis"]
+    print("COCKPIT HERMES —", datetime.fromtimestamp(data["generated_at"]).strftime("%d/%m/%Y %H:%M:%S"))
+    print(f"Gateway : {'actif (pid %s)' % data['gateway']['pid'] if data['gateway']['alive'] else 'arrêté'}")
+    print(f"Aujourd'hui : {fmt_usd(k['today']['cost'])} · {k['today']['sessions']} session(s) · {k['today']['api_calls']} appels API")
+    print(f"7 jours     : {fmt_usd(k['week']['cost'])} · {k['week']['sessions']} session(s)")
+    print(f"30 jours    : {fmt_usd(k['month']['cost'])} · {k['month']['sessions']} session(s)")
+    print(f"Total       : {fmt_usd(k['total']['cost'])} · {k['total']['sessions']} session(s) · "
+          f"{k['total']['input']:,} tokens in / {k['total']['output']:,} out".replace(",", " "))
+    print("\nDépense par agent :")
+    for a in data["by_agent"]:
+        print(f"  {a['key']:<14} {fmt_usd(a['cost']):>10}  {a['sessions']:>3} session(s)")
+    print("\nDépense par modèle :")
+    for a in data["by_model"]:
+        print(f"  {a['key']:<34} {fmt_usd(a['cost']):>10}  {a['sessions']:>3} session(s)")
+    print("\nAgents en direct :")
+    if not data["live"]:
+        print("  aucun")
+    for t in data["live"]:
+        hb = f"heartbeat il y a {t['heartbeat_age']}s" if t["heartbeat_age"] is not None else "pas de heartbeat"
+        print(f"  [{t['status']:<8}] {t['agent']:<12} {t['title'][:60]:<60} {hb}{' · worker vivant' if t['worker_alive'] else ''}")
+    v = data["vault"]
+    print(f"\nMémoire Obsidian : {v['notes']} note(s) — {v['path'] if v['found'] else 'coffre introuvable'}")
+
+
+# --------------------------------------------------------------------------- main
+
+def main():
+    ap = argparse.ArgumentParser(description="Cockpit Hermes (lecture seule)")
+    ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--text", action="store_true", help="résumé texte puis sortie")
+    args = ap.parse_args()
+
+    if args.text:
+        print_text(collect())
+        return
+
+    server = ThreadingHTTPServer((args.host, args.port), Handler)
+    url = f"http://{args.host}:{args.port}/"
+    print(f"Cockpit Hermes prêt : {url}")
+    print(f"  hermes_home = {Handler.hermes}")
+    print("  Ctrl+C pour arrêter")
+    if not args.no_open:
+        threading.Thread(target=lambda: (time.sleep(0.6), webbrowser.open(url)), daemon=True).start()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\narrêt")
+
+
+if __name__ == "__main__":
+    main()
