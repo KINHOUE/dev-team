@@ -647,6 +647,66 @@ def create_task(hermes: Path, payload: dict) -> tuple[int, dict]:
     }
 
 
+_chat_locks: dict[str, threading.Lock] = {}
+_chat_sessions: dict[str, str] = {}
+_chat_guard = threading.Lock()
+
+
+def chat_with_agent(hermes: Path, payload: dict) -> tuple[int, dict]:
+    """Message direct à un agent : lance `hermes -p <agent> chat -Q -q <msg>` et renvoie sa réponse.
+    La session est reprise au message suivant (--resume) pour garder le fil de la conversation."""
+    assignee = str(payload.get("assignee") or "").strip()
+    message = str(payload.get("message") or "").strip()
+    reset = bool(payload.get("reset"))
+    if not message:
+        return 400, {"ok": False, "error": "message vide"}
+    if len(message) > 4000:
+        return 400, {"ok": False, "error": "message trop long (4000 caractères max)"}
+    if assignee not in valid_assignees(hermes):
+        return 400, {"ok": False, "error": f"agent inconnu : {assignee!r}"}
+    exe = find_hermes()
+    if not exe:
+        return 500, {"ok": False, "error": "commande hermes introuvable"}
+
+    with _chat_guard:
+        lock = _chat_locks.setdefault(assignee, threading.Lock())
+    if not lock.acquire(timeout=1):
+        return 429, {"ok": False, "error": f"{assignee} est déjà en train de répondre — patiente"}
+    try:
+        sid = None if reset else _chat_sessions.get(assignee)
+        cmd = [exe, "-p", assignee, "chat", "-Q", "-q", message]
+        if sid:
+            cmd += ["--resume", sid]
+        t0 = time.time()
+        try:
+            proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240)
+        except subprocess.TimeoutExpired:
+            return 504, {"ok": False, "error": "l'agent n'a pas répondu en 240 secondes"}
+        except OSError as exc:
+            return 500, {"ok": False, "error": f"lancement impossible : {exc}"}
+        elapsed = round(time.time() - t0, 1)
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip().splitlines()
+            return 500, {"ok": False, "error": err[-1][:300] if err else f"hermes a renvoyé le code {proc.returncode}"}
+        lines = proc.stdout.strip().splitlines()
+        err_lines = proc.stderr.strip().splitlines()
+        new_sid = None
+        for src in (lines, err_lines):
+            for i in range(len(src) - 1, -1, -1):
+                if src[i].startswith("session_id:"):
+                    new_sid = src[i].split(":", 1)[1].strip()
+                    del src[i]
+                    break
+            if new_sid:
+                break
+        reply = "\n".join(lines).strip() or "\n".join(err_lines).strip()
+        if new_sid:
+            _chat_sessions[assignee] = new_sid
+        return 200, {"ok": True, "reply": reply, "session_id": new_sid, "elapsed": elapsed, "resumed": bool(sid)}
+    finally:
+        lock.release()
+
+
 # --------------------------------------------------------------------------- HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -675,7 +735,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path != "/api/task":
+        if parsed.path not in ("/api/task", "/api/chat"):
             self._send(404, b"not found", "text/plain")
             return
         try:
@@ -693,7 +753,10 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             self._send(400, json.dumps({"ok": False, "error": "objet JSON attendu"}).encode(), "application/json; charset=utf-8")
             return
-        code, result = create_task(self.hermes, payload)
+        if parsed.path == "/api/chat":
+            code, result = chat_with_agent(self.hermes, payload)
+        else:
+            code, result = create_task(self.hermes, payload)
         self._send(code, json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
 
     def do_GET(self):

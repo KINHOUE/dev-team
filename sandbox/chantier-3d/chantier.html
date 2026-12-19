@@ -71,6 +71,15 @@
   .panel .msg { font-size: 11.5px; min-height: 15px; color: #94a3b8; }
   .panel .msg.ok { color: #86efac; }
   .panel .msg.err { color: #fca5a5; }
+  .panel form.chat-form { flex-direction: row; align-items: center; }
+  .panel form.chat-form input { flex: 1; min-width: 0; }
+  .panel button.send.chat-send { padding: 8px 12px; flex: none; }
+  .chat { display: flex; flex-direction: column; gap: 6px; max-height: 190px; overflow-y: auto; margin-bottom: 8px; }
+  .chat .empty { color: #64748b; font-size: 11.5px; }
+  .bub { max-width: 92%; padding: 6px 9px; border-radius: 10px; font-size: 12px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .bub.me { align-self: flex-end; background: rgba(56,189,248,.2); border: 1px solid rgba(56,189,248,.35); }
+  .bub.agent { align-self: flex-start; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
+  .bub.pending { color: #94a3b8; font-style: italic; }
   /* échanges récents */
   .comms { left: 20px; top: 96px; width: 300px; background: rgba(11,13,23,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 10px 12px; backdrop-filter: blur(10px); max-height: 240px; overflow: hidden; }
   .comms h4 { margin: 0 0 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #9ca3af; }
@@ -126,6 +135,15 @@
   <div class="sec">
     <h4>Tâches actives</h4>
     <ul class="tasks" id="pTasks"><li style="color:#64748b">aucune</li></ul>
+  </div>
+  <div class="sec">
+    <h4>Message direct</h4>
+    <div class="chat" id="chatLog"></div>
+    <form id="chatForm" class="chat-form" autocomplete="off">
+      <input id="chatInput" maxlength="4000" placeholder="Écrire à cet agent…" />
+      <button class="send chat-send" id="chatSend" type="submit">Envoyer</button>
+    </form>
+    <div class="msg" id="chatMsg"></div>
   </div>
   <div class="sec">
     <h4>Confier une tâche</h4>
@@ -697,13 +715,73 @@ function openPanel(name) {
   const d = byName[name];
   if (!d) return;
   if (openName !== name) {
-    const msg = document.getElementById('taskMsg');
-    msg.textContent = ''; msg.className = 'msg';
+    for (const id of ['taskMsg', 'chatMsg']) {
+      const el = document.getElementById(id);
+      if (el) { el.textContent = ''; el.className = 'msg'; }
+    }
   }
   openName = name;
   fillPanel(d);
+  renderChat(name);
 }
 document.getElementById('panelClose').addEventListener('click', () => { panel.classList.add('hidden'); openName = null; });
+
+/* message direct : POST /api/chat -> `hermes -p <agent> chat -Q -q <msg>` (session reprise) */
+const chats = {};
+const chatBusy = {};
+function renderChat(name) {
+  const log = document.getElementById('chatLog');
+  if (!log) return;
+  const list = chats[name] || [];
+  if (!list.length) {
+    log.innerHTML = '<div class="empty">Aucun message. Écris-lui : il répond dans sa vraie session Hermes (10–40 s).</div>';
+    return;
+  }
+  log.innerHTML = list.map((m) => `<div class="bub ${m.who}${m.pending ? ' pending' : ''}">${esc(m.text)}</div>`).join('');
+  log.scrollTop = log.scrollHeight;
+}
+document.getElementById('chatForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const name = openName;
+  const input = document.getElementById('chatInput');
+  const msgEl = document.getElementById('chatMsg');
+  const text = input.value.trim();
+  if (!name) return;
+  if (!text) { msgEl.className = 'msg err'; msgEl.textContent = 'message vide'; return; }
+  if (!LIVE) { msgEl.className = 'msg err'; msgEl.textContent = 'cockpit hors ligne : impossible d\'écrire'; return; }
+  if (chatBusy[name]) { msgEl.className = 'msg'; msgEl.textContent = 'déjà en train de répondre…'; return; }
+  chatBusy[name] = true;
+  const list = (chats[name] = chats[name] || []);
+  list.push({ who: 'me', text });
+  list.push({ who: 'agent', text: '… l\'agent répond (10–40 s)', pending: true });
+  input.value = '';
+  renderChat(name);
+  msgEl.className = 'msg'; msgEl.textContent = '';
+  const btn = document.getElementById('chatSend'); btn.disabled = true;
+  try {
+    const r = await fetch(COCKPIT.replace('/api/data', '/api/chat'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ assignee: name, message: text }),
+    });
+    const res = await r.json().catch(() => ({ ok: false, error: 'réponse illisible' }));
+    const cur = chats[name];
+    if (cur.length && cur[cur.length - 1].pending) cur.pop();
+    if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
+    cur.push({ who: 'agent', text: res.reply || '(réponse vide)' });
+    msgEl.className = 'msg ok';
+    msgEl.textContent = `réponse en ${res.elapsed} s · ${res.resumed ? 'session reprise' : 'nouvelle session'}`;
+  } catch (err) {
+    const cur = chats[name];
+    if (cur.length && cur[cur.length - 1].pending) cur.pop();
+    cur.push({ who: 'agent', text: '⚠ Échec : ' + (err.message || err) });
+    msgEl.className = 'msg err'; msgEl.textContent = '';
+  } finally {
+    chatBusy[name] = false; btn.disabled = false;
+    if (openName === name) renderChat(name);
+    poll();
+  }
+});
 
 /* confier une tâche à l'agent ouvert : POST /api/task -> hermes kanban create */
 document.getElementById('taskForm').addEventListener('submit', async (e) => {
