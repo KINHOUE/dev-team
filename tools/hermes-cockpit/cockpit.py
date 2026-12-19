@@ -850,6 +850,51 @@ def append_chat_history(hermes: Path, agent: str, entries: list[dict]) -> None:
             pass
 
 
+AGENT_MESSAGE_TOOL = {
+    "type": "function",
+    "function": {
+        "name": "envoyer_message",
+        "description": (
+            "Envoie un message direct (dialogue rapide) à un autre agent de l'équipe et renvoie sa réponse. "
+            "Sert à demander une précision ou donner une consigne courte sans créer de tâche."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "description": "Nom exact de l'agent destinataire"},
+                "message": {"type": "string", "description": "Message court à envoyer"},
+            },
+            "required": ["to", "message"],
+        },
+    },
+}
+
+
+def agent_message(hermes: Path, sender: str, target: str, message: str) -> tuple[int, dict]:
+    """Message direct d'un agent à un autre : le destinataire répond via le chat rapide (sans outils)."""
+    sender = str(sender or "").strip()
+    target = str(target or "").strip()
+    message = str(message or "").strip()
+    if sender not in valid_assignees(hermes):
+        return 400, {"ok": False, "error": f"agent inconnu : {sender!r}"}
+    if target not in valid_assignees(hermes):
+        return 400, {"ok": False, "error": f"agent inconnu : {target!r}"}
+    if sender == target:
+        return 400, {"ok": False, "error": "émetteur = destinataire"}
+    if not message:
+        return 400, {"ok": False, "error": "message vide"}
+    if len(message) > 2000:
+        return 400, {"ok": False, "error": "message trop long (2000 caractères max)"}
+    code, res = fast_chat(hermes, {"assignee": target, "message": f"[Message direct de {sender}] {message}",
+                                   "fast": True, "tools": False})
+    if code != 200 or not res.get("ok"):
+        return (code if code != 200 else 502), {"ok": False, "error": res.get("error", "échec du destinataire")}
+    reply = res.get("reply", "")
+    append_chat_history(hermes, sender, [{"role": "action",
+                                          "content": f"Message envoyé à {target} : {message} — réponse : {reply}"}])
+    return 200, {"ok": True, "reply": reply, "elapsed": res.get("elapsed"), "from": sender, "to": target}
+
+
 def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     assignee = str(payload.get("assignee") or "").strip()
     message = str(payload.get("message") or "").strip()
@@ -888,8 +933,13 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     t0 = time.time()
     actions: list[dict] = []
     reply = ""
+    allow_tools = bool(payload.get("tools", True))
+    tool_list = (TASK_TOOL + [AGENT_MESSAGE_TOOL]) if allow_tools else []
     for _round in range(3):
-        code, data = _proxy_completion({"model": model, "messages": messages, "max_tokens": 220, "temperature": 0.4, "tools": TASK_TOOL})
+        req_payload = {"model": model, "messages": messages, "max_tokens": 220, "temperature": 0.4}
+        if tool_list:
+            req_payload["tools"] = tool_list
+        code, data = _proxy_completion(req_payload)
         if code != 200:
             return code, {"ok": False, "error": f"modèle indisponible : {data.get('error')}"}
         try:
@@ -918,13 +968,24 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
                                                 "status": t.get("status")}, ensure_ascii=False)
                 else:
                     tool_content = json.dumps({"ok": False, "error": res.get("error", "échec de création")}, ensure_ascii=False)
+            elif name == "envoyer_message":
+                to = str(args.get("to") or "").strip()
+                msg_txt = str(args.get("message") or "").strip()
+                c2, res2 = agent_message(hermes, assignee, to, msg_txt)
+                if c2 == 200 and res2.get("ok"):
+                    actions.append({"type": "message", "to": to, "message": msg_txt, "reply": res2.get("reply", "")})
+                    tool_content = json.dumps({"ok": True, "reply": res2.get("reply", "")}, ensure_ascii=False)
+                else:
+                    tool_content = json.dumps({"ok": False, "error": res2.get("error", "échec")}, ensure_ascii=False)
             else:
                 tool_content = json.dumps({"ok": False, "error": f"outil inconnu : {name}"}, ensure_ascii=False)
-            messages.append({"role": "tool", "tool_call_id": call.get("id"), "name": name, "content": tool_content})
+            messages.append({"role": "tool", "tool_call_id": call.get("id"), "name": str(name or ""), "content": tool_content})
     if not reply:
         reply = "C'est fait." if actions else "(pas de réponse)"
     entries = [{"role": "user", "content": message}]
     for act in actions:
+        if act.get("type") == "message":
+            continue  # déjà journalisé par agent_message côté émetteur
         entries.append({"role": "action",
                         "content": f"Tâche {act.get('id')} confiée à {act.get('assignee')} ({act.get('status')}) : {act.get('title')}"})
     entries.append({"role": "assistant", "content": reply})
@@ -994,6 +1055,94 @@ def chat_with_agent(hermes: Path, payload: dict) -> tuple[int, dict]:
         lock.release()
 
 
+# ---------- boucle de retour : commentaires et livraisons réveillent le créateur ----------
+
+_watch = {"init": False, "comment_id": 0, "done_ts": 0.0, "reactions": {}, "recent": [], "lock": threading.Lock()}
+
+
+def _notify_agent(hermes: Path, target: str, author: str, title: str, text: str, task_id: str, kind: str) -> None:
+    emoji = "💬" if kind == "comment" else "✅"
+    line = f"{emoji} {author} — « {title} » : {text}"
+    now = time.time()
+    with _watch["lock"]:
+        _watch["recent"] = [x for x in _watch["recent"] if now - x < 60]
+        count = _watch["reactions"].get(task_id, 0)
+        can_react = len(_watch["recent"]) < 12 and count < 4
+        if can_react:
+            _watch["reactions"][task_id] = count + 1
+            _watch["recent"].append(now)
+    if not can_react:
+        append_chat_history(hermes, target, [{"role": "action", "content": line}])
+        return
+    verb = "a commenté" if kind == "comment" else "a livré"
+    prompt = (
+        f"[Notification du board] {author} {verb} la tâche « {title} » : {text}\n"
+        "Réagis en une ou deux phrases (accusé, décision ou consigne). "
+        "Tu peux utiliser confier_tache si une action est nécessaire, ou envoyer_message pour lui répondre directement."
+    )
+    try:
+        fast_chat(hermes, {"assignee": target, "message": prompt, "fast": True, "tools": True})
+    except Exception:
+        append_chat_history(hermes, target, [{"role": "action", "content": line}])
+
+
+def board_watch_tick(hermes: Path) -> None:
+    path = hermes / "kanban.db"
+    if not path.exists():
+        return
+    try:
+        con = sqlite3.connect(f"file:{path.as_posix()}?mode=ro", uri=True)
+    except sqlite3.Error:
+        return
+    con.row_factory = sqlite3.Row
+    try:
+        if not _watch["init"]:
+            row = con.execute("select coalesce(max(id),0) m from task_comments").fetchone()
+            _watch["comment_id"] = int(row["m"] or 0)
+            row = con.execute("select coalesce(max(completed_at),0) m from tasks where status='done'").fetchone()
+            _watch["done_ts"] = float(row["m"] or 0)
+            _watch["init"] = True
+            return
+        agents = valid_assignees(hermes)
+        rows = con.execute(
+            """select c.id, c.task_id, c.author, c.body, t.title, t.assignee, t.created_by
+               from task_comments c left join tasks t on t.id = c.task_id
+               where c.id > ? order by c.id limit 20""", (_watch["comment_id"],)).fetchall()
+        for r in rows:
+            _watch["comment_id"] = max(_watch["comment_id"], int(r["id"]))
+            author = str(r["author"] or "").strip()
+            creator = str(r["created_by"] or "").strip()
+            if not author or not creator or author == creator:
+                continue
+            if creator not in agents or author not in agents:
+                continue
+            body_txt = " ".join(str(r["body"] or "").split())[:350]
+            _notify_agent(hermes, creator, author, r["title"] or r["task_id"], body_txt, r["task_id"], "comment")
+        rows = con.execute(
+            """select id, title, assignee, created_by, completed_at, coalesce(result,'') as res
+               from tasks where status='done' and coalesce(completed_at,0) > ? order by completed_at limit 10""",
+            (_watch["done_ts"],)).fetchall()
+        for r in rows:
+            _watch["done_ts"] = max(_watch["done_ts"], float(r["completed_at"] or 0))
+            creator = str(r["created_by"] or "").strip()
+            assignee = str(r["assignee"] or "").strip()
+            if creator not in agents or not assignee or creator == assignee:
+                continue
+            res_text = " ".join(str(r["res"] or "").split())[:300] or "(livré)"
+            _notify_agent(hermes, creator, assignee, r["title"] or str(r["id"]), res_text, r["id"], "done")
+    finally:
+        con.close()
+
+
+def board_watch_loop(hermes: Path) -> None:
+    while True:
+        try:
+            board_watch_tick(hermes)
+        except Exception:
+            pass
+        time.sleep(2.5)
+
+
 # --------------------------------------------------------------------------- HTTP
 
 class Handler(BaseHTTPRequestHandler):
@@ -1022,7 +1171,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path not in ("/api/task", "/api/chat"):
+        if parsed.path not in ("/api/task", "/api/chat", "/api/agent-message"):
             self._send(404, b"not found", "text/plain")
             return
         try:
@@ -1045,6 +1194,8 @@ class Handler(BaseHTTPRequestHandler):
                 code, result = fast_chat(self.hermes, payload)
             else:
                 code, result = chat_with_agent(self.hermes, payload)
+        elif parsed.path == "/api/agent-message":
+            code, result = agent_message(self.hermes, str(payload.get("from") or ""), str(payload.get("to") or ""), str(payload.get("message") or ""))
         else:
             code, result = create_task(self.hermes, payload)
         self._send(code, json.dumps(result, ensure_ascii=False).encode(), "application/json; charset=utf-8")
@@ -1136,6 +1287,7 @@ def main():
     print(f"  hermes_home = {Handler.hermes}")
     print("  Ctrl+C pour arrêter")
     threading.Thread(target=ensure_proxy, daemon=True).start()
+    threading.Thread(target=board_watch_loop, args=(Handler.hermes,), daemon=True).start()
     if not args.no_open:
         threading.Thread(target=lambda: (time.sleep(0.6), webbrowser.open(url)), daemon=True).start()
     try:

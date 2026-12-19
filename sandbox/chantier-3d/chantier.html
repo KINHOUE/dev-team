@@ -1078,9 +1078,16 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
     cur.push({ who: 'agent', text: res.reply || '(réponse vide)' });
     showOnScreen(name, res.reply || '(réponse vide)', 25000, 5000);
     for (const act of res.actions || []) {
-      cur.push({ who: 'action', text: `⚒ Tâche ${act.id} confiée à ${act.assignee} (${act.status}) : ${act.title}` });
-      triggerTransfer(name, act.assignee, 'task');
-      showOnScreen(act.assignee, 'Nouvelle tâche : ' + act.title, 25000, 4000);
+      if (act.type === 'message') {
+        cur.push({ who: 'action', text: `✉ Message à ${act.to} : ${act.message}\n↩ Réponse : ${act.reply}` });
+        triggerTransfer(name, act.to, 'message');
+        showOnScreen(act.to, 'Message de ' + name + ' : ' + act.message, 25000, 3500);
+        showOnScreen(name, 'Réponse de ' + act.to + ' : ' + act.reply, 25000, 3500);
+      } else {
+        cur.push({ who: 'action', text: `⚒ Tâche ${act.id} confiée à ${act.assignee} (${act.status}) : ${act.title}` });
+        triggerTransfer(name, act.assignee, 'task');
+        showOnScreen(act.assignee, 'Nouvelle tâche : ' + act.title, 25000, 4000);
+      }
     }
     msgEl.className = 'msg ok';
     msgEl.textContent = res.mode === 'rapide'
