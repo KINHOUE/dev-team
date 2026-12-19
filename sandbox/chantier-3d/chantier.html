@@ -364,23 +364,183 @@ function makeLabel(desk, lead = false) {
   return { obj, div };
 }
 
-function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
-  const g = new THREE.Group();
-  g.position.set(x, baseY, z);
-  g.rotation.y = rotY;
-  if (look.scale) g.scale.setScalar(look.scale);
-
-  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.75), M.wood); deskTop.position.set(0, 0.86, 0.55); deskTop.castShadow = true; g.add(deskTop);
-  for (const [dx, dz] of [[-0.66, 0.2], [0.66, 0.2], [-0.66, 0.9], [0.66, 0.9]]) {
-    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.84, 0.07), M.steel); leg.position.set(dx, 0.43, dz); g.add(leg);
+/* ---- brouette et déplacement des agents (transferts de tâches) ---- */
+function makeBarrow() {
+  const b = new THREE.Group();
+  const metal = new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.55, metalness: 0.15 });
+  const tray = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.34, 0.62), metal); tray.position.set(0, 0.62, 0); tray.castShadow = true; b.add(tray);
+  const rim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.05, 0.68), new THREE.MeshStandardMaterial({ color: 0xc2410c, roughness: 0.6, metalness: 0.15 }));
+  rim.position.set(0, 0.8, 0); b.add(rim);
+  const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.09, 16), M.dark);
+  wheel.rotation.z = Math.PI / 2; wheel.position.set(0, 0.21, 0.3); wheel.castShadow = true; b.add(wheel);
+  for (const dx of [-0.34, 0.34]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.34, 0.06), M.steel); leg.position.set(dx, 0.34, -0.24); b.add(leg);
   }
-  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 0.05), M.dark); screen.position.set(0, 1.2, 0.82); screen.castShadow = true; g.add(screen);
-  const screenMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x1d7fb0, emissiveIntensity: 1.1, roughness: 0.24 });
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.42), screenMat); glow.position.set(0, 1.2, 0.845); glow.rotation.y = Math.PI; g.add(glow);
-  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.08), M.steel); stand.position.set(0, 0.95, 0.8); g.add(stand);
+  for (const dx of [-0.3, 0.3]) {
+    const h = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.8, 8), M.wood);
+    h.rotation.x = Math.PI / 2 - 0.22; h.position.set(dx, 0.78, -0.6); b.add(h);
+  }
+  // chargement : briques, planches, profilés
+  const load = new THREE.Group();
+  const matBrick = new THREE.MeshStandardMaterial({ color: 0xb4583c, roughness: 0.9 });
+  const matPlank = new THREE.MeshStandardMaterial({ color: 0xc9a26b, roughness: 0.85 });
+  const matSteel = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.5, metalness: 0.4 });
+  const pieces = [
+    [0.22, 0.12, 0.2, matBrick, -0.2, 0.86, 0.1], [0.22, 0.12, 0.2, matBrick, 0.05, 0.86, -0.1],
+    [0.22, 0.12, 0.2, matBrick, -0.08, 0.86, -0.15], [0.22, 0.12, 0.2, matBrick, 0.22, 0.86, 0.12],
+    [0.22, 0.12, 0.2, matBrick, 0.0, 1.0, 0.0], [0.22, 0.12, 0.2, matBrick, -0.15, 1.0, -0.05],
+    [0.7, 0.05, 0.16, matPlank, 0.0, 1.09, 0.05], [0.7, 0.05, 0.16, matSteel, 0.0, 1.15, -0.06],
+  ];
+  pieces.forEach(([w, h, d, mat, px, py, pz], i) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.position.set(px, py, pz); m.rotation.y = ((i * 37) % 10) / 40 - 0.12; m.castShadow = true; load.add(m);
+  });
+  b.add(load);
+  b.userData.load = load;
+  b.userData.wheel = wheel;
+  b.visible = false;
+  return b;
+}
 
-  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), M.dark); seat.position.set(0, 0.5, -0.18); seat.castShadow = true; g.add(seat);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.08), M.dark); back.position.set(0, 0.84, -0.5); back.castShadow = true; g.add(back);
+const BARROW_SPEED = 2.8;
+const dropZone = new THREE.Group();
+scene.add(dropZone);
+
+function spawnDelivery(pos) {
+  const g = new THREE.Group();
+  const cols = [0xb4583c, 0xd97706, 0x94a3b8];
+  for (let i = 0; i < 4; i++) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.14, 0.22), new THREE.MeshStandardMaterial({ color: cols[i % 3], roughness: 0.9 }));
+    m.position.set((i % 2) * 0.32 - 0.16, 0.08 + Math.floor(i / 2) * 0.15, 0);
+    m.rotation.y = i * 0.2; m.castShadow = true; g.add(m);
+  }
+  g.position.copy(pos);
+  dropZone.add(g);
+  while (dropZone.children.length > 28) {
+    const old = dropZone.children[0];
+    dropZone.remove(old);
+  }
+}
+
+function lerpAngle(a, b, k) {
+  let d = ((b - a + Math.PI) % (2 * Math.PI)) - Math.PI;
+  if (d < -Math.PI) d += 2 * Math.PI;
+  return a + d * k;
+}
+
+function agentByName(name) {
+  return agents.find((x) => x.desk && x.desk.name === name);
+}
+
+/* lance un déplacement : l'agent « from » pousse une brouette chargée jusqu'à « to », dépose, revient */
+function triggerTransfer(fromName, toName, kind = 'task') {
+  const a = agentByName(fromName);
+  const b = agentByName(toName);
+  if (!a || !b || a === b) return false;
+  a.queue.push({ to: b, kind });
+  return true;
+}
+
+function beginWalk(a) {
+  const job = a.queue.shift();
+  const toHome = job.to.home;
+  const dir = new THREE.Vector3(a.home.x - toHome.x, 0, a.home.z - toHome.z);
+  const len = dir.length() || 1;
+  const dest = toHome.clone().addScaledVector(dir, 1.6 / len);
+  const flat = new THREE.Vector3(a.home.x, a.home.y, a.home.z);
+  const destFlat = new THREE.Vector3(dest.x, a.home.y, dest.z);
+  a.barrow.visible = true;
+  a.barrow.userData.load.visible = true;
+  a.walk = {
+    phase: 'out', from: flat, to: destFlat,
+    dur: Math.max(0.9, flat.distanceTo(destFlat) / BARROW_SPEED),
+    t: 0, arc: 1.1, kind: job.kind,
+  };
+}
+
+function updateWalkers(dt) {
+  for (const a of agents) {
+    if (!a.walk) {
+      if (a.queue && a.queue.length) beginWalk(a);
+      continue;
+    }
+    const w = a.walk;
+    if (w.phase === 'pause') {
+      w.timer -= dt;
+      for (const arm of a.arms) arm.rotation.x = 0.55;
+      if (w.timer <= 0) {
+        a.barrow.userData.load.visible = false;
+        w.phase = 'back';
+        w.from = new THREE.Vector3(a.group.position.x, a.home.y, a.group.position.z);
+        w.to = new THREE.Vector3(a.home.x, a.home.y, a.home.z);
+        w.dur = Math.max(0.7, w.from.distanceTo(w.to) / BARROW_SPEED);
+        w.t = 0; w.arc = -1.0;
+      }
+      continue;
+    }
+    w.t += dt / w.dur;
+    const k = Math.min(1, w.t);
+    const dir = new THREE.Vector3().subVectors(w.to, w.from);
+    const len = dir.length() || 1;
+    const perp = new THREE.Vector3(-dir.z / len, 0, dir.x / len);
+    const sample = (kk) => new THREE.Vector3().lerpVectors(w.from, w.to, kk).addScaledVector(perp, Math.sin(kk * Math.PI) * w.arc);
+    const pos = sample(k);
+    const ahead = sample(Math.min(1, k + 0.02));
+    a.group.position.set(pos.x, a.home.y + Math.abs(Math.sin(t * 8 + a.phase)) * 0.05, pos.z);
+    const hx = ahead.x - pos.x, hz = ahead.z - pos.z;
+    if (Math.abs(hx) + Math.abs(hz) > 1e-4) {
+      a.group.rotation.y = lerpAngle(a.group.rotation.y, Math.atan2(hx, hz), Math.min(1, dt * 8));
+    }
+    a.barrow.userData.wheel.rotation.x -= dt * 7;
+    for (const arm of a.arms) arm.rotation.x = 0.55;
+    if (k >= 1) {
+      if (w.phase === 'out') {
+        const fwd = new THREE.Vector3(Math.sin(a.group.rotation.y), 0, Math.cos(a.group.rotation.y));
+        spawnDelivery(new THREE.Vector3(pos.x + fwd.x * 0.95, a.home.y, pos.z + fwd.z * 0.95));
+        w.phase = 'pause'; w.timer = 1.5;
+      } else {
+        a.group.position.copy(a.home);
+        a.group.rotation.y = a.homeRot;
+        a.barrow.visible = false;
+        a.walk = null;
+      }
+    }
+  }
+}
+
+function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
+  const sc = look.scale || 1;
+
+  // --- poste fixe (bureau, écran, chaise, anneau d'état) ---
+  const d = new THREE.Group();
+  d.position.set(x, baseY, z);
+  d.rotation.y = rotY;
+  if (look.scale) d.scale.setScalar(sc);
+
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.75), M.wood); deskTop.position.set(0, 0.86, 0.55); deskTop.castShadow = true; d.add(deskTop);
+  for (const [dx, dz] of [[-0.66, 0.2], [0.66, 0.2], [-0.66, 0.9], [0.66, 0.9]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.84, 0.07), M.steel); leg.position.set(dx, 0.43, dz); d.add(leg);
+  }
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 0.05), M.dark); screen.position.set(0, 1.2, 0.82); screen.castShadow = true; d.add(screen);
+  const screenMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x1d7fb0, emissiveIntensity: 1.1, roughness: 0.24 });
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.42), screenMat); glow.position.set(0, 1.2, 0.845); glow.rotation.y = Math.PI; d.add(glow);
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.08), M.steel); stand.position.set(0, 0.95, 0.8); d.add(stand);
+
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), M.dark); seat.position.set(0, 0.5, -0.18); seat.castShadow = true; d.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.08), M.dark); back.position.set(0, 0.84, -0.5); back.castShadow = true; d.add(back);
+
+  // anneau d'état au sol (reste au poste)
+  const ringMat = new THREE.MeshBasicMaterial({ color: STATE_COLOR[desk.state], transparent: true, opacity: 0.75, side: THREE.DoubleSide });
+  const ring = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.72, 36), ringMat);
+  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; d.add(ring);
+  parent.add(d);
+
+  // --- personne mobile (dans la scène pour pouvoir marcher) ---
+  const g = new THREE.Group();
+  const home = new THREE.Vector3(x, baseY, z).add(parent.position);
+  g.position.copy(home);
+  g.rotation.y = rotY;
+  if (look.scale) g.scale.setScalar(sc);
 
   const bodyMat = look.lead ? new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.7 }) : (M.unit[desk.unit] || M.unit.dev);
   const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 6, 12), bodyMat);
@@ -400,18 +560,21 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
     arms.push(arm);
   }
 
-  // anneau d'état au sol
-  const ringMat = new THREE.MeshBasicMaterial({ color: STATE_COLOR[desk.state], transparent: true, opacity: 0.75, side: THREE.DoubleSide });
-  const ring = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.72, 36), ringMat);
-  ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; g.add(ring);
+  const barrow = makeBarrow();
+  barrow.position.set(0, 0, 1.05);
+  barrow.scale.setScalar(1 / sc);
+  g.add(barrow);
 
   const { obj, div } = makeLabel(desk, !!look.lead);
   g.add(obj);
 
-  parent.add(g);
+  scene.add(g);
   g.userData.agentName = desk.name;
   agentRoots.push(g);
-  agents.push({ desk, group: g, arms, ring, screenMat, labelEl: div, topLabel: obj, phase: Math.random() * 10 });
+  agents.push({
+    desk, group: g, deskGroup: d, arms, ring, screenMat, labelEl: div, topLabel: obj,
+    phase: Math.random() * 10, home, homeRot: rotY, barrow, walk: null, queue: [],
+  });
   return g;
 }
 
@@ -679,6 +842,7 @@ async function poll() {
   Object.assign(byName, map);
   refreshAgents();
   renderComms(data);
+  detectTransfers(data);
 }
 setInterval(poll, 5000);
 
@@ -814,6 +978,7 @@ document.getElementById('taskForm').addEventListener('submit', async (e) => {
     msg.textContent = `Tâche ${res.task.id} créée (${res.task.status}) → ${name}`;
     document.getElementById('taskTitle').value = '';
     document.getElementById('taskBody').value = '';
+    if (name !== 'default') triggerTransfer('default', name, 'task');
     setTimeout(poll, 800);
   } catch (err) {
     msg.className = 'msg err';
@@ -834,6 +999,37 @@ function renderComms(data) {
   ).join('');
 }
 renderComms(DATA);
+
+/* transferts : chaque nouvel échange du board (tâche, livraison, commentaire, lien)
+   fait marcher l'agent émetteur avec une brouette chargée jusqu'au destinataire */
+const seenComms = new Set();
+let commsPrimed = false;
+const commKey = (c) => `${c.ts}|${c.kind}|${c.from}|${c.to || ''}|${c.text}`;
+function detectTransfers(data) {
+  const list = (data.comms || []).slice().reverse(); // du plus ancien au plus récent
+  const fresh = [];
+  for (const c of list) {
+    const key = commKey(c);
+    if (seenComms.has(key)) continue;
+    seenComms.add(key);
+    if (commsPrimed) fresh.push(c);
+  }
+  if (seenComms.size > 600) {
+    seenComms.clear();
+    for (const c of list) seenComms.add(commKey(c));
+    fresh.length = 0;
+  }
+  commsPrimed = true;
+  for (const c of fresh.slice(-3)) {
+    if (!['task', 'done', 'comment', 'link'].includes(c.kind)) continue;
+    const from = c.from;
+    let to = c.to;
+    if (!to || !byName[to]) to = 'default';
+    if (!byName[from] || from === to) continue;
+    triggerTransfer(from, to, c.kind);
+  }
+}
+detectTransfers(DATA);
 
 /* clic sur un agent en vue d'en haut */
 const raycaster = new THREE.Raycaster();
@@ -984,17 +1180,20 @@ function animate() {
   const dt = Math.min(clock.getDelta(), 0.05);
   t += dt;
 
-  // animation des agents au travail (frappe au clavier)
+  // animation des agents : frappe au clavier quand assis, marche avec brouette lors des transferts
   for (const a of agents) {
     if (!a.desk) continue;
     const working = a.desk.state === 'working';
-    for (let i = 0; i < a.arms.length; i++) {
-      const base = 1.05;
-      a.arms[i].rotation.x = working ? base + Math.sin(t * 9 + a.phase + i * 1.7) * 0.09 : base;
+    if (!a.walk) {
+      for (let i = 0; i < a.arms.length; i++) {
+        const base = 1.05;
+        a.arms[i].rotation.x = working ? base + Math.sin(t * 9 + a.phase + i * 1.7) * 0.09 : base;
+      }
     }
     const pulse = working ? 0.78 + Math.sin(t * 3 + a.phase) * 0.14 : 0.55;
     a.ring.material.opacity = pulse;
   }
+  updateWalkers(dt);
 
   if (fps.active) {
     updateFps(dt);
@@ -1024,7 +1223,7 @@ addEventListener('resize', () => {
 });
 
 window.__chantierReady = true;
-window.__chantierDebug = { agents, fps, enterFps, exitFps, openPanel, flyTo };
+window.__chantierDebug = { agents, fps, enterFps, exitFps, openPanel, flyTo, triggerTransfer, detectTransfers, camera, controls, scene };
 </script>
 </body>
 </html>

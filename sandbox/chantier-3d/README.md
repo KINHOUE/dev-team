@@ -43,6 +43,13 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
     `hermes -p <agent> chat -Q -q "<message>"` avec `--resume <session_id>` : vraie session de l'agent
     (mémoire, skills, outils), réponse plus lente car chaque message relance le CLI Hermès (~10 s de démarrage).
   - Le proxy est démarré automatiquement par le cockpit s'il ne tourne pas (vérifié au démarrage et à chaque message).
+- **Agents mobiles avec brouette** : chaque nouvel échange du board (`tâche`, `livré`, `msg`, `lien`)
+  déclenche un déplacement. L'agent émetteur se lève, pousse une **brouette orange chargée**
+  (briques, planches, profilés) jusqu'au poste du destinataire, **dépose les matériaux** au sol,
+  revient à vide et se rassoit. Un destinataire inconnu (`user`, `chantier`) est remappé vers le
+  chef de projet. Confier une tâche depuis la fiche déclenche aussi chef de projet → agent.
+  Le poste (bureau, écran, chaise, anneau d'état) reste fixe ; seul l'agent (et son étiquette) se déplace.
+  Files d'attente par agent ; dépôts plafonnés à 28 tas sur le chantier.
 - **Échanges récents** : carte en haut à gauche (commentaires, tâches, livraisons, échecs, liens du board),
   rafraîchie avec les mêmes données.
 - **Vue première personne** : bouton « J'entre » → spawn dans le bâtiment DEV ;
