@@ -59,6 +59,14 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
 - **Écrans vivants** : le moniteur affiche un vrai contenu dessiné sur canvas — en-tête `nom · état`
   (bleu au travail, jaune en attente, rouge bloqué, gris au repos), la tâche en cours, et pendant
   25 s le dernier message échangé (le vôtre, sa réponse, ou « Nouvelle tâche : … » chez le destinataire).
+- **Communication entre agents (bidirectionnelle)**
+  - **Boucle de retour board** : un thread du cockpit lit `kanban.db` toutes les 2,5 s ; quand un agent
+    commente une tâche ou en livre une (statut `done`), le **créateur** est réveillé — notification ajoutée
+    à son historique + réaction automatique (chat rapide avec outils : il peut répondre, confier une tâche
+    ou envoyer un message). Garde-fous : 4 réactions max par tâche, 12 par minute.
+  - **Messagerie directe agent → agent** : outil `envoyer_message(to, message)` dans le chat rapide,
+    `POST /api/agent-message {from, to, message}` ; le destinataire répond en ~2 s (sans outils, pour
+    éviter les boucles) ; message + réponse journalisés dans les historiques des deux agents.
 - **Agents mobiles avec brouette** : chaque nouvel échange du board (`tâche`, `livré`, `msg`, `lien`)
   déclenche un déplacement. L'agent émetteur se lève (il a des **jambes et des chaussures** qui alternent
   en marchant), pousse une **brouette orange chargée**
