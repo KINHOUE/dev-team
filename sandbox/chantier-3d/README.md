@@ -38,16 +38,19 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
   « Confier la tâche ») ; la réponse affiche `Tâche <id> créée (<statut>) → <destinataire>`. L'agent
   ouvert (celui qui donne) part avec sa brouette vers le destinataire.
 - **Message direct** : section « Message direct » dans la fiche. Deux modes :
-  - **rapide (défaut, 2–6 s)** → `POST /api/chat {fast:true}` → proxy local `hermes proxy start` (port 8645)
-    → l'API du modèle de l'agent avec un prompt compact (rôle, état, tâches actives, tableau de bord de
-    l'équipe, derniers échanges) + l'historique de la conversation. Pas d'outils dans ce mode.
+  - **rapide (défaut, ~1,5 s)** → `POST /api/chat {fast:true}` → proxy local `hermes proxy start` (port 8645)
+    → modèle le plus rapide mesuré (`deepseek/deepseek-v4.1-flash-1017`) avec un prompt compact (rôle, état,
+    tableau de bord de l'équipe sur une ligne, 3 derniers échanges) + l'historique de la conversation
+    (10 messages), `max_tokens 220`, outil `confier_tache` disponible. Plancher réseau + modèle mesuré :
+    ~1,3 s ; en dessous d'1 s c'est impossible avec cette API distante. Pas d'outils shell dans ce mode.
   - **session Hermès complète** (case à cocher, 20–40 s) → `POST /api/chat {fast:false}` →
     `hermes -p <agent> chat -Q -q "<message>"` avec `--resume <session_id>` : vraie session de l'agent
     (mémoire, skills, outils), réponse plus lente car chaque message relance le CLI Hermès (~10 s de démarrage).
   - Le proxy est démarré automatiquement par le cockpit s'il ne tourne pas (vérifié au démarrage et à chaque message).
 - **Postes équipés** : chaque bureau a son écran, son **clavier** (touches dessinées sur texture) et sa souris.
 - **Agents mobiles avec brouette** : chaque nouvel échange du board (`tâche`, `livré`, `msg`, `lien`)
-  déclenche un déplacement. L'agent émetteur se lève, pousse une **brouette orange chargée**
+  déclenche un déplacement. L'agent émetteur se lève (il a des **jambes et des chaussures** qui alternent
+  en marchant), pousse une **brouette orange chargée**
   (briques, planches, profilés) jusqu'au poste du destinataire, **dépose les matériaux** au sol,
   revient à vide et se rassoit. Un destinataire inconnu (`user`, `chantier`) est remappé vers le
   chef de projet. Confier une tâche depuis la fiche déclenche aussi chef de projet → agent.

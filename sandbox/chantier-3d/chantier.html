@@ -523,6 +523,10 @@ function updateWalkers(dt) {
     }
     a.barrow.userData.wheel.rotation.x -= dt * 7;
     for (const arm of a.arms) arm.rotation.x = 0.55;
+    // marche : jambes qui alternent
+    const sw = Math.sin(t * 10 + a.phase) * 0.6;
+    a.legs[0].rotation.x = sw;
+    a.legs[1].rotation.x = -sw;
     if (k >= 1) {
       if (w.phase === 'out') {
         const fwd = new THREE.Vector3(Math.sin(a.group.rotation.y), 0, Math.cos(a.group.rotation.y));
@@ -532,6 +536,8 @@ function updateWalkers(dt) {
         a.group.position.copy(a.home);
         a.group.rotation.y = a.homeRot;
         a.barrow.visible = false;
+        a.legs[0].rotation.x = 0;
+        a.legs[1].rotation.x = 0;
         a.walk = null;
       }
     }
@@ -598,6 +604,21 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
     arms.push(arm);
   }
 
+  // jambes + chaussures (pivot à la hanche pour marcher)
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.8 });
+  const legs = [];
+  for (const dx of [-0.1, 0.1]) {
+    const hip = new THREE.Group();
+    hip.position.set(dx, 0.5, 0);
+    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.32, 4, 10), pantsMat);
+    leg.position.set(0, -0.2, 0); leg.castShadow = true; hip.add(leg);
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.26), shoeMat);
+    shoe.position.set(0, -0.47, 0.05); shoe.castShadow = true; hip.add(shoe);
+    g.add(hip);
+    legs.push(hip);
+  }
+
   const barrow = makeBarrow();
   barrow.position.set(0, 0, 1.05);
   barrow.scale.setScalar(1 / sc);
@@ -610,7 +631,7 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
   g.userData.agentName = desk.name;
   agentRoots.push(g);
   agents.push({
-    desk, group: g, deskGroup: d, arms, ring, screenMat, labelEl: div, topLabel: obj,
+    desk, group: g, deskGroup: d, arms, legs, ring, screenMat, labelEl: div, topLabel: obj,
     phase: Math.random() * 10, home, homeRot: rotY, barrow, walk: null, queue: [],
   });
   return g;

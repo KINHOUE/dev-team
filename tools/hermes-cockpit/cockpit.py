@@ -658,6 +658,7 @@ _chat_guard = threading.Lock()
 
 PROXY_PORT = 8645
 PROXY_URL = f"http://127.0.0.1:{PROXY_PORT}"
+FAST_MODEL = "deepseek/deepseek-v4.1-flash-1017"   # modèle le plus rapide mesuré (~1,3 s) pour le chat direct
 _proxy_proc = None
 _snap_lock = threading.Lock()
 _snap = {"t": 0.0, "desks": {}}
@@ -702,15 +703,16 @@ def desk_snapshot(hermes: Path, name: str) -> dict:
             try:
                 d = collect(hermes)
                 desks = {x["name"]: x for x in d["desks"]}
+                state_code = {"working": "travail", "queued": "attente", "blocked": "bloqué", "idle": "repos"}
                 team = []
                 for x in d["desks"]:
                     cur = (x.get("current") or {}).get("title")
-                    extra = f" — tâche en cours : « {cur} »" if cur else ""
-                    team.append(f"- {x['name']} ({x.get('role', '')}) : {STATE_FR.get(x.get('state'), '?')}{extra}")
-                comms = [f"- {c.get('from')} → {c.get('to') or '?'} : {str(c.get('text', ''))[:110]}"
-                         for c in (d.get("comms") or [])[:6]]
+                    extra = f"({cur[:40]})" if cur else ""
+                    team.append(f"{x['name']}:{state_code.get(x.get('state'), '?')}{extra}")
+                comms = [f"- {c.get('from')}→{c.get('to') or '?'} : {str(c.get('text', ''))[:80]}"
+                         for c in (d.get("comms") or [])[:3]]
                 _snap["desks"] = desks
-                _snap["team"] = "\n".join(team)
+                _snap["team"] = " ; ".join(team)
                 _snap["comms"] = "\n".join(comms)
                 _snap["t"] = now
             except Exception:
@@ -722,33 +724,26 @@ STATE_FR = {"working": "au travail", "queued": "en attente", "blocked": "bloqué
 
 
 def build_fast_prompt(name: str, desk: dict) -> str:
-    role = desk.get("role") or "Agent"
     lines = [
-        f"Tu es « {name} », {role}, membre de l'équipe d'agents Hermes de l'utilisateur "
-        "(développement web/mobile/backend, média, formation).",
-        f"Ton état actuel dans le cockpit : {STATE_FR.get(desk.get('state'), 'inconnu')}.",
+        f"Tu es « {name} », {desk.get('role') or 'Agent'} de l'équipe d'agents Hermes (dev web/mobile/backend, média, formation). "
+        f"État cockpit : {STATE_FR.get(desk.get('state'), 'inconnu')}.",
     ]
-    tasks = desk.get("active_tasks") or []
-    if tasks:
-        lines.append("Tes tâches actives : " + " ; ".join(f"« {t['title']} » [{t['status']}]" for t in tasks[:5]) + ".")
     if name == "default":
         lines.append(
-            "Tu es le chef de projet et l'orchestrateur : tu coordonnes les agents (architecte, dev-web, dev-mobile, qa, "
-            "devops, secu, maintenance, media-lead, video, marketing, enseignant) et tu réponds à l'utilisateur."
+            "Tu es le chef de projet et l'orchestrateur : tu coordonnes les agents et tu réponds à l'utilisateur."
         )
     lines += [
-        "Réponds en français, directement et sans remplissage (2 à 5 phrases sauf demande contraire).",
-        "Tu peux faire travailler les agents : l'outil `confier_tache` crée une vraie tâche dans le board "
-        "Hermes et l'assigne à l'agent choisi (noms exacts : default, architecte, dev-web, dev-mobile, qa, "
-        "devops, secu, maintenance, media-lead, video, marketing, enseignant). Utilise-le dès que l'utilisateur "
-        "demande de faire faire quelque chose à un agent, puis confirme en une phrase ce que tu as confié.",
+        "Réponds en français, direct, 1 à 2 phrases courtes sauf demande contraire.",
+        "Outil `confier_tache` (assignee, title, body) : crée une vraie tâche kanban pour un agent (noms exacts : "
+        "default, architecte, dev-web, dev-mobile, qa, devops, secu, maintenance, media-lead, video, marketing, enseignant). "
+        "Utilise-le dès qu'on demande de faire faire quelque chose à un agent, puis confirme en une phrase.",
     ]
     team = _snap.get("team")
     if team:
-        lines.append("Tableau de bord de l'équipe (données du cockpit, à jour) :\n" + team)
+        lines.append("Équipe : " + team)
     comms = _snap.get("comms")
     if comms:
-        lines.append("Derniers échanges sur le board :\n" + comms)
+        lines.append("Derniers échanges :\n" + comms)
     return "\n".join(lines)
 
 
@@ -799,18 +794,19 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
         return 503, {"ok": False, "error": "proxy modèle indisponible (hermes proxy start)"}
 
     desk = desk_snapshot(hermes, assignee)
-    model = desk.get("model") or "anthropic/claude-sonnet-5.5"
+    # modèle le plus rapide mesuré (≈1,3 s porte-à-porte) ; l'agent garde son rôle et son contexte cockpit
+    model = FAST_MODEL
     history = _fast_history.setdefault(assignee, [])
     if reset:
         history.clear()
     messages = [{"role": "system", "content": build_fast_prompt(assignee, desk)}]
-    messages += history[-16:]
+    messages += history[-10:]
     messages.append({"role": "user", "content": message})
     t0 = time.time()
     actions: list[dict] = []
     reply = ""
     for _round in range(3):
-        code, data = _proxy_completion({"model": model, "messages": messages, "max_tokens": 900, "tools": TASK_TOOL})
+        code, data = _proxy_completion({"model": model, "messages": messages, "max_tokens": 220, "temperature": 0.4, "tools": TASK_TOOL})
         if code != 200:
             return code, {"ok": False, "error": f"modèle indisponible : {data.get('error')}"}
         try:
