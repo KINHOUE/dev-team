@@ -738,8 +738,10 @@ def build_fast_prompt(name: str, desk: dict) -> str:
         )
     lines += [
         "Réponds en français, directement et sans remplissage (2 à 5 phrases sauf demande contraire).",
-        "Cette conversation est rapide : tu n'as pas d'outils ici. Si l'utilisateur demande une action, "
-        "dis-le en une phrase et rappelle qu'elle peut être lancée via « Confier une tâche » ou la session Hermès complète.",
+        "Tu peux faire travailler les agents : l'outil `confier_tache` crée une vraie tâche dans le board "
+        "Hermes et l'assigne à l'agent choisi (noms exacts : default, architecte, dev-web, dev-mobile, qa, "
+        "devops, secu, maintenance, media-lead, video, marketing, enseignant). Utilise-le dès que l'utilisateur "
+        "demande de faire faire quelque chose à un agent, puis confirme en une phrase ce que tu as confié.",
     ]
     team = _snap.get("team")
     if team:
@@ -748,6 +750,39 @@ def build_fast_prompt(name: str, desk: dict) -> str:
     if comms:
         lines.append("Derniers échanges sur le board :\n" + comms)
     return "\n".join(lines)
+
+
+TASK_TOOL = [{
+    "type": "function",
+    "function": {
+        "name": "confier_tache",
+        "description": (
+            "Crée une vraie tâche dans le board kanban Hermes et l'assigne à un agent de l'équipe. "
+            "L'agent la prend au prochain passage du dispatcher (≤ 60 s) et la mène réellement à bien."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "assignee": {"type": "string", "description": "Nom exact du profil agent (ex : maintenance, dev-web, video, qa…)"},
+                "title": {"type": "string", "description": "Titre court et actionnable de la tâche"},
+                "body": {"type": "string", "description": "Description / consignes détaillées (optionnel)"},
+            },
+            "required": ["assignee", "title"],
+        },
+    },
+}]
+
+
+def _proxy_completion(payload: dict) -> tuple[int, dict]:
+    req = urllib.request.Request(
+        PROXY_URL + "/v1/chat/completions", data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer cockpit"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            return 200, json.loads(resp.read().decode("utf-8"))
+    except Exception as exc:  # noqa: BLE001
+        return 502, {"error": str(exc)}
 
 
 def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
@@ -771,29 +806,50 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     messages = [{"role": "system", "content": build_fast_prompt(assignee, desk)}]
     messages += history[-16:]
     messages.append({"role": "user", "content": message})
-    body = json.dumps({"model": model, "messages": messages, "max_tokens": 800}).encode("utf-8")
-    req = urllib.request.Request(
-        PROXY_URL + "/v1/chat/completions", data=body,
-        headers={"Content-Type": "application/json", "Authorization": "Bearer cockpit"},
-    )
     t0 = time.time()
-    try:
-        with urllib.request.urlopen(req, timeout=90) as resp:
-            data = json.loads(resp.read().decode("utf-8"))
-    except Exception as exc:  # noqa: BLE001
-        return 502, {"ok": False, "error": f"modèle indisponible : {exc}"}
-    try:
-        reply = (data["choices"][0]["message"]["content"] or "").strip()
-    except (KeyError, IndexError, TypeError):
-        return 502, {"ok": False, "error": "réponse du modèle illisible"}
+    actions: list[dict] = []
+    reply = ""
+    for _round in range(3):
+        code, data = _proxy_completion({"model": model, "messages": messages, "max_tokens": 900, "tools": TASK_TOOL})
+        if code != 200:
+            return code, {"ok": False, "error": f"modèle indisponible : {data.get('error')}"}
+        try:
+            msg = data["choices"][0]["message"]
+        except (KeyError, IndexError, TypeError):
+            return 502, {"ok": False, "error": "réponse du modèle illisible"}
+        calls = msg.get("tool_calls") or []
+        if not calls:
+            reply = (msg.get("content") or "").strip()
+            break
+        messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
+        for call in calls:
+            fn = call.get("function") or {}
+            name = fn.get("name")
+            try:
+                args = json.loads(fn.get("arguments") or "{}")
+            except ValueError:
+                args = {}
+            if name == "confier_tache":
+                c, res = create_task(hermes, {"assignee": args.get("assignee"), "title": args.get("title"), "body": args.get("body") or ""})
+                if c == 201 and res.get("ok"):
+                    t = res["task"]
+                    actions.append({"type": "task", "assignee": t.get("assignee"), "id": t.get("id"),
+                                    "title": t.get("title"), "status": t.get("status")})
+                    tool_content = json.dumps({"ok": True, "id": t.get("id"), "assignee": t.get("assignee"),
+                                                "status": t.get("status")}, ensure_ascii=False)
+                else:
+                    tool_content = json.dumps({"ok": False, "error": res.get("error", "échec de création")}, ensure_ascii=False)
+            else:
+                tool_content = json.dumps({"ok": False, "error": f"outil inconnu : {name}"}, ensure_ascii=False)
+            messages.append({"role": "tool", "tool_call_id": call.get("id"), "name": name, "content": tool_content})
     if not reply:
-        return 502, {"ok": False, "error": "réponse vide du modèle"}
+        reply = "C'est fait." if actions else "(pas de réponse)"
     history.append({"role": "user", "content": message})
     history.append({"role": "assistant", "content": reply})
     del history[:-24]
     return 200, {
         "ok": True, "reply": reply, "elapsed": round(time.time() - t0, 1),
-        "mode": "rapide", "model": model, "resumed": True,
+        "mode": "rapide", "model": model, "resumed": True, "actions": actions,
     }
 
 
