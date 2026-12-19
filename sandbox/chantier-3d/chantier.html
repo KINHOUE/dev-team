@@ -29,6 +29,10 @@
   .label .box .role { color: #9ca3af; font-size: 10px; padding-left: 13px; max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
   body.compact-labels .label .box .role { display: none; }
   body.compact-labels .label .box { padding: 3px 7px; }
+  /* le chef de projet : étiquette dorée, toujours avec son rôle */
+  .label.lead .box { border-color: rgba(250,204,21,.75); background: rgba(26,20,4,.94); box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+  .label.lead .tag { color: #fde68a; font-size: 9px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; margin-left: 2px; }
+  body.compact-labels .label.lead .box .role { display: block; }
   .label .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
   .zone-tag { display: inline-block; background: rgba(250,204,21,.92); color: #1c1917; font-weight: 800; font-size: 12px; letter-spacing: .12em; padding: 4px 12px; border-radius: 8px; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.3); }
   /* panneau agent */
@@ -320,21 +324,23 @@ crane(1.5, -9.5);
 const agents = [];               // { desk, group, arms, ring, screenMat, labelEl, pos }
 const agentRoots = [];           // groupes cliquables (raycast)
 
-function makeLabel(desk) {
+function makeLabel(desk, lead = false) {
   const div = document.createElement('div');
-  div.className = 'label';
+  div.className = 'label' + (lead ? ' lead' : '');
   const color = '#' + STATE_COLOR[desk.state].toString(16).padStart(6, '0');
-  div.innerHTML = `<div class="box"><div class="row"><i class="dot" style="background:${color}"></i><b>${desk.name}</b></div><span class="role">${desk.role}</span></div>`;
+  const tag = lead ? '<span class="tag">chef de projet</span>' : '';
+  div.innerHTML = `<div class="box"><div class="row"><i class="dot" style="background:${color}"></i><b>${desk.name}</b>${tag}</div><span class="role">${desk.role}</span></div>`;
   div.title = desk.current ? desk.current.title : '';
   const obj = new CSS2DObject(div);
-  obj.position.set(0, 2.05, 0);
+  obj.position.set(0, lead ? 2.25 : 2.05, 0);
   return { obj, div };
 }
 
-function agentAt(parent, desk, x, z, rotY = 0, baseY = 0) {
+function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
   const g = new THREE.Group();
   g.position.set(x, baseY, z);
   g.rotation.y = rotY;
+  if (look.scale) g.scale.setScalar(look.scale);
 
   const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.75), M.wood); deskTop.position.set(0, 0.86, 0.55); deskTop.castShadow = true; g.add(deskTop);
   for (const [dx, dz] of [[-0.66, 0.2], [0.66, 0.2], [-0.66, 0.9], [0.66, 0.9]]) {
@@ -348,18 +354,20 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0) {
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), M.dark); seat.position.set(0, 0.5, -0.18); seat.castShadow = true; g.add(seat);
   const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.08), M.dark); back.position.set(0, 0.84, -0.5); back.castShadow = true; g.add(back);
 
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 6, 12), M.unit[desk.unit] || M.unit.dev);
+  const bodyMat = look.lead ? new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.7 }) : (M.unit[desk.unit] || M.unit.dev);
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 6, 12), bodyMat);
   body.position.set(0, 0.92, -0.18); body.castShadow = true; g.add(body);
   const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 18, 14), new THREE.MeshStandardMaterial({ color: 0xf1c9a5, roughness: 0.8 }));
   head.position.set(0, 1.36, -0.16); head.castShadow = true; g.add(head);
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.185, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.yellow);
+  const helmetMat = look.lead ? M.white : M.yellow;
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.185, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), helmetMat);
   helmet.position.set(0, 1.4, -0.16); helmet.castShadow = true; g.add(helmet);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 18), M.yellow);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 18), helmetMat);
   brim.position.set(0, 1.42, -0.1); g.add(brim);
 
   const arms = [];
   for (const dx of [-0.26, 0.26]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), M.unit[desk.unit] || M.unit.dev);
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), bodyMat);
     arm.position.set(dx, 0.92, 0.14); arm.rotation.x = 1.05; arm.castShadow = true; g.add(arm);
     arms.push(arm);
   }
@@ -369,7 +377,7 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0) {
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.58, 0.72, 36), ringMat);
   ring.rotation.x = -Math.PI / 2; ring.position.y = 0.04; g.add(ring);
 
-  const { obj, div } = makeLabel(desk);
+  const { obj, div } = makeLabel(desk, !!look.lead);
   g.add(obj);
 
   parent.add(g);
@@ -416,20 +424,12 @@ function placeDev() {
     const bar2 = new THREE.Mesh(new THREE.BoxGeometry(2, 0.06, 0.06), M.steel); bar2.position.set(x + 1, 3.6, 6.05); g.add(bar2);
     const plank = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.7), M.wood); plank.position.set(x + 1, 3.75, 6.05); plank.castShadow = true; g.add(plank);
   }
-  const platform = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 3.0), M.wood); platform.position.set(-6.6, 0.32, -3.6); platform.castShadow = true; platform.receiveShadow = true; g.add(platform);
-  const sign = new THREE.Group();
-  const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.08), M.steel); post.position.set(0, 1.1, 0); sign.add(post);
-  const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 0.08), M.yellow); board.position.set(0, 2.2, 0); sign.add(board);
-  sign.position.set(-8.6, 0.22, -4.2);
-  g.add(sign);
-
   const spots = {
-    default: [-6.6, -3.6, 0.2, 0.45],
-    architecte: [-3.2, -3.6, 0.1, 0.22],
-    'dev-web': [0.2, -3.6, 0, 0.22],
-    'dev-mobile': [-5.4, 0.0, 0.15, 0.22],
-    qa: [-1.8, 0.0, 0, 0.22],
-    devops: [1.6, 0.0, 0, 0.22],
+    architecte: [-5.2, -3.6, 0.1, 0.22],
+    'dev-web': [-1.8, -3.6, 0, 0.22],
+    'dev-mobile': [-6.2, 0.0, 0.15, 0.22],
+    qa: [-2.8, 0.0, 0, 0.22],
+    devops: [0.6, 0.0, 0, 0.22],
     secu: [-4.6, 3.0, 0.1, 0.22],
     maintenance: [-0.8, 3.0, 0, 0.22],
   };
@@ -441,6 +441,43 @@ function placeDev() {
   const zo = new CSS2DObject(zt); zo.position.set(-1, 12.2, 0); g.add(zo);
 }
 placeDev();
+
+/* ------------------------------------------- bureau du chef de projet (orchestrateur) */
+function placeLead() {
+  const g = new THREE.Group();
+  g.position.set(1.4, 0.08, 8.4);
+  scene.add(g);
+
+  // estrade en bois, ouverte, face au chantier
+  const deck = new THREE.Mesh(new THREE.BoxGeometry(5.4, 0.3, 4.4), M.wood);
+  deck.position.y = 0.15; deck.castShadow = true; deck.receiveShadow = true; g.add(deck);
+  for (const [x, z] of [[-2.4, -1.9], [2.4, -1.9], [-2.4, 1.9], [2.4, 1.9]]) {
+    const p = new THREE.Mesh(new THREE.BoxGeometry(0.18, 3.3, 0.18), M.steel);
+    p.position.set(x, 1.65, z); p.castShadow = true; g.add(p);
+  }
+  for (const z of [-1.9, 1.9]) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.18, 0.18), M.steel);
+    b.position.set(0, 3.3, z); b.castShadow = true; g.add(b);
+  }
+  const board = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.75, 0.1), M.yellow);
+  board.position.set(0, 3.75, -1.9); board.castShadow = true; g.add(board);
+
+  // chevalet avec les plans du chantier
+  const easel = new THREE.Group();
+  const plan = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.05, 0.07), M.white); plan.rotation.x = -0.45; easel.add(plan);
+  const sheet = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.7, 0.03), new THREE.MeshStandardMaterial({ color: 0x60a5fa, roughness: 0.8 }));
+  sheet.rotation.x = -0.45; sheet.position.set(0, 0.04, 0.06); easel.add(sheet);
+  for (const dx of [-0.6, 0.6]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 1.0, 0.07), M.wood); leg.position.set(dx, -0.5, 0); easel.add(leg);
+  }
+  easel.position.set(-1.8, 1.25, 0.35); easel.rotation.y = 0.55; g.add(easel);
+
+  agentAt(g, byName['default'], 0.3, 0.3, 0.08, 0.3, { lead: true, scale: 1.18 });
+
+  const zt = document.createElement('div'); zt.className = 'zone-tag'; zt.textContent = 'CHEF DE PROJET · ORCHESTRATEUR';
+  const zo = new CSS2DObject(zt); zo.position.set(0, 4.55, -1.9); g.add(zo);
+}
+placeLead();
 
 function placeMedia() {
   const g = new THREE.Group();
@@ -734,6 +771,7 @@ const fps = { active: false, yaw: Math.PI, pitch: 0, pos: new THREE.Vector3(), k
 const SOLIDS = [
   { x: 1.5, z: -9.5, r: 1.3 },
   { x: 4.6, z: 7.4, r: 1.1 },
+  { x: 1.4, z: 8.4, r: 2.5 },
   { x: -16.5, z: -9.2, r: 2.8 },
   { x: -16.5, z: 10.4, r: 2.9 },
   { x: -16.5, z: -3.0, r: 2.2 },

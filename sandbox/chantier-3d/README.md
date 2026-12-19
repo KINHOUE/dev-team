@@ -57,7 +57,10 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
 
 ## Zones
 
-- **Bâtiment DEV** (ossature béton ouverte, échafaudage, niveau partiel) : `default`, `architecte`,
+- **Bureau du chef de projet** (estrade en bois, enseigne dorée, chevalet de plans) : `default` —
+  l'orchestrateur, casque blanc, tenue bleu marine, 18 % plus grand, étiquette dorée « CHEF DE PROJET »
+  toujours dépliée avec son rôle.
+- **Bâtiment DEV** (ossature béton ouverte, échafaudage, niveau partiel) : `architecte`,
   `dev-web`, `dev-mobile`, `qa`, `devops`, `secu`, `maintenance`.
 - **Atelier MÉDIA** (ossature bois, bâche, table de montage) : `media-lead`, `video`, `marketing`.
 - **Bureau formation** (conteneur ouvert) : `enseignant`.
