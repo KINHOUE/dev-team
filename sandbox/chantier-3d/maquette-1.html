@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Chantier Hermes — maquette 1</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0d17; color: #f4f4f5; font-family: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  #app, #labels { position: fixed; inset: 0; }
+  #labels { pointer-events: none; }
+  .hud { position: fixed; z-index: 5; }
+  .title { left: 20px; top: 18px; background: rgba(11,13,23,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 14px; padding: 12px 16px; backdrop-filter: blur(10px); }
+  .title b { display: block; font-size: 15px; letter-spacing: .02em; }
+  .title span { font-size: 12px; color: #9ca3af; }
+  .tools { right: 20px; top: 18px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 46vw; }
+  .tools button { font: inherit; font-size: 12px; color: #e5e7eb; background: rgba(11,13,23,.75); border: 1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 7px 12px; cursor: pointer; backdrop-filter: blur(8px); }
+  .tools button:hover { border-color: rgba(255,255,255,.35); }
+  .tools button.active { background: rgba(56,189,248,.2); border-color: rgba(56,189,248,.6); }
+  .legend { left: 20px; bottom: 18px; display: flex; gap: 12px; font-size: 11.5px; color: #cbd5e1; background: rgba(11,13,23,.72); border: 1px solid rgba(255,255,255,.12); border-radius: 12px; padding: 8px 12px; backdrop-filter: blur(8px); }
+  .legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+  .hint { right: 20px; bottom: 18px; font-size: 11.5px; color: #94a3b8; background: rgba(11,13,23,.6); border-radius: 10px; padding: 6px 10px; }
+  /* étiquettes 3D */
+  .label { pointer-events: none; text-align: center; }
+  .label .box { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; background: rgba(11,13,23,.84); border: 1px solid rgba(255,255,255,.16); border-radius: 9px; padding: 4px 8px; font-size: 11px; white-space: nowrap; box-shadow: 0 6px 18px rgba(0,0,0,.35); line-height: 1.25; }
+  .label .box .row { display: flex; align-items: center; gap: 6px; }
+  .label .box b { font-weight: 700; }
+  .label .box .role { color: #9ca3af; font-size: 10px; padding-left: 13px; }
+  body.compact-labels .label .box .role { display: none; }
+  body.compact-labels .label .box { padding: 3px 7px; }
+  .label .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .dot.work { background: #22c55e; }
+  .dot.wait { background: #38bdf8; }
+  .dot.idle { background: #64748b; }
+  .zone-tag { display: inline-block; background: rgba(250,204,21,.92); color: #1c1917; font-weight: 800; font-size: 12px; letter-spacing: .12em; padding: 4px 12px; border-radius: 8px; white-space: nowrap; box-shadow: 0 8px 20px rgba(0,0,0,.3); }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="labels"></div>
+
+<div class="hud title"><b>CHANTIER — ÉQUIPE HERMES</b><span>maquette 1 · vue d'en haut · 12 agents · 3 zones</span></div>
+<div class="hud tools">
+  <button data-view="overview" class="active">Vue d'ensemble</button>
+  <button data-view="dev">Bâtiment DEV</button>
+  <button data-view="media">Atelier MÉDIA</button>
+  <button data-view="bureau">Bureau formation</button>
+</div>
+<div class="hud legend">
+  <span><i style="background:#22c55e"></i>au travail</span>
+  <span><i style="background:#38bdf8"></i>en attente</span>
+  <span><i style="background:#64748b"></i>au repos</span>
+</div>
+<div class="hud hint">Glisser : tourner · molette : zoom · boutons : aller à une zone</div>
+
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
+
+/* ------------------------------------------------------------------ équipe --- */
+const TEAM = [
+  { name: 'default', role: 'Chef de chantier', unit: 'dev', state: 'work' },
+  { name: 'architecte', role: 'Bureau d\'études', unit: 'dev', state: 'work' },
+  { name: 'dev-web', role: 'Gros œuvre web', unit: 'dev', state: 'work' },
+  { name: 'dev-mobile', role: 'Charpente mobile', unit: 'dev', state: 'wait' },
+  { name: 'qa', role: 'Contrôle qualité', unit: 'dev', state: 'work' },
+  { name: 'devops', role: 'Grues & logistique', unit: 'dev', state: 'idle' },
+  { name: 'secu', role: 'Sécurité chantier', unit: 'dev', state: 'work' },
+  { name: 'maintenance', role: 'Entretien', unit: 'dev', state: 'idle' },
+  { name: 'media-lead', role: 'Chef d\'atelier', unit: 'media', state: 'work' },
+  { name: 'video', role: 'Storyboard', unit: 'media', state: 'wait' },
+  { name: 'marketing', role: 'Communication', unit: 'media', state: 'idle' },
+  { name: 'enseignant', role: 'Bureau formation', unit: 'autre', state: 'work' },
+];
+
+/* ------------------------------------------------------------------ scène --- */
+const app = document.getElementById('app');
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+app.appendChild(renderer.domElement);
+
+const labelRenderer = new CSS2DRenderer();
+labelRenderer.setSize(innerWidth, innerHeight);
+document.getElementById('labels').appendChild(labelRenderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xbfd9f2);
+scene.fog = new THREE.Fog(0xbfd9f2, 70, 150);
+
+const camera = new THREE.PerspectiveCamera(40, innerWidth / innerHeight, 0.1, 400);
+camera.position.set(19, 21, 27);
+
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.target.set(-1, 1.5, 0);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.maxPolarAngle = Math.PI / 2.15;
+controls.minDistance = 8;
+controls.maxDistance = 75;
+controls.update();
+
+/* lumières */
+scene.add(new THREE.HemisphereLight(0xdfefff, 0x7a6a55, 1.0));
+const sun = new THREE.DirectionalLight(0xfff4e0, 2.6);
+sun.position.set(24, 34, 18);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.camera.left = -32; sun.shadow.camera.right = 32;
+sun.shadow.camera.top = 32; sun.shadow.camera.bottom = -32;
+sun.shadow.camera.far = 90;
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+scene.add(new THREE.AmbientLight(0xffffff, 0.25));
+
+/* matériaux partagés */
+const M = {
+  dirt: new THREE.MeshStandardMaterial({ color: 0x8a6f4d, roughness: 1 }),
+  slab: new THREE.MeshStandardMaterial({ color: 0xbdb7a9, roughness: 0.95 }),
+  concrete: new THREE.MeshStandardMaterial({ color: 0xc9c4b8, roughness: 0.9 }),
+  concreteDark: new THREE.MeshStandardMaterial({ color: 0x9e998d, roughness: 0.95 }),
+  steel: new THREE.MeshStandardMaterial({ color: 0x8b95a1, roughness: 0.5, metalness: 0.5 }),
+  yellow: new THREE.MeshStandardMaterial({ color: 0xf5b301, roughness: 0.55, metalness: 0.2 }),
+  orange: new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.7 }),
+  wood: new THREE.MeshStandardMaterial({ color: 0xa8794a, roughness: 0.9 }),
+  brick: new THREE.MeshStandardMaterial({ color: 0xb4583c, roughness: 0.95 }),
+  pipe: new THREE.MeshStandardMaterial({ color: 0x5b6470, roughness: 0.6, metalness: 0.35 }),
+  sand: new THREE.MeshStandardMaterial({ color: 0xd9c08a, roughness: 1 }),
+  glass: new THREE.MeshStandardMaterial({ color: 0x9fd4f5, roughness: 0.15, metalness: 0.1, transparent: true, opacity: 0.55 }),
+  screen: new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x1d7fb0, emissiveIntensity: 0.9, roughness: 0.24 }),
+  dark: new THREE.MeshStandardMaterial({ color: 0x2c3038, roughness: 0.8 }),
+  white: new THREE.MeshStandardMaterial({ color: 0xf1f1ee, roughness: 0.8 }),
+  unit: {
+    dev: new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.75 }),
+    media: new THREE.MeshStandardMaterial({ color: 0x8b5cf6, roughness: 0.75 }),
+    autre: new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.75 }),
+  },
+};
+
+const box = (w, h, d, mat, x, y, z, opts = {}) => {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+  m.position.set(x, y, z);
+  m.castShadow = opts.cast !== false;
+  m.receiveShadow = opts.receive !== false;
+  if (opts.rotY) m.rotation.y = opts.rotY;
+  scene.add(m);
+  return m;
+};
+
+/* --------------------------------------------------------------- le terrain --- */
+box(46, 0.4, 32, M.dirt, 0, -0.2, 0, { cast: false });
+box(38, 0.08, 24, M.slab, 0, 0.04, 0, { cast: false });
+
+/* clôture de chantier */
+const fenceMat = [M.orange, M.white];
+for (let x = -22; x <= 22; x += 4) {
+  if (Math.abs(x) < 3.2) continue;
+  box(0.25, 1.8, 0.25, M.steel, x, 0.9, -14.5);
+  box(0.25, 1.8, 0.25, M.steel, x, 0.9, 14.5);
+  box(4, 0.7, 0.12, fenceMat[((x + 22) / 4) % 2], x + 2 > 22 ? 22 : x + 2, 0.8, -14.5, { cast: false });
+  box(4, 0.7, 0.12, fenceMat[((x + 22) / 4) % 2], x + 2 > 22 ? 22 : x + 2, 0.8, 14.5, { cast: false });
+}
+for (let z = -10; z <= 10; z += 5) {
+  box(0.25, 1.8, 0.25, M.steel, -22.5, 0.9, z);
+  box(0.25, 1.8, 0.25, M.steel, 22.5, 0.9, z);
+  box(0.12, 0.7, 5, fenceMat[Math.abs(z / 5) % 2], -22.5, 0.8, z, { cast: false });
+  box(0.12, 0.7, 5, fenceMat[Math.abs(z / 5) % 2], 22.5, 0.8, z, { cast: false });
+}
+/* portail */
+box(0.6, 2.4, 0.6, M.steel, -2.8, 1.2, -14.5);
+box(0.6, 2.4, 0.6, M.steel, 2.8, 1.2, -14.5);
+box(5.4, 0.35, 0.35, M.yellow, 0, 2.5, -14.5);
+
+/* ------------------------------------------------------------------- grue --- */
+function crane(x, z) {
+  const g = new THREE.Group();
+  const mastMat = M.yellow;
+  for (const [dx, dz] of [[-0.5, -0.5], [0.5, -0.5], [-0.5, 0.5], [0.5, 0.5]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 18, 0.16), mastMat);
+    leg.position.set(dx, 9, dz); leg.castShadow = true; g.add(leg);
+  }
+  for (let y = 1; y < 18; y += 2) {
+    const b1 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.1), mastMat); b1.position.set(0, y, -0.5); g.add(b1);
+    const b2 = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.1, 0.1), mastMat); b2.position.set(0, y, 0.5); g.add(b2);
+    const b3 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.1), mastMat); b3.position.set(-0.5, y, 0); g.add(b3);
+    const b4 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 1.1), mastMat); b4.position.set(0.5, y, 0); g.add(b4);
+  }
+  // flèche (vers -x) et contrepoids (vers +x)
+  const jib = new THREE.Mesh(new THREE.BoxGeometry(18, 0.5, 0.6), mastMat); jib.position.set(-7, 18.2, 0); jib.castShadow = true; g.add(jib);
+  const counter = new THREE.Mesh(new THREE.BoxGeometry(5, 0.5, 0.6), mastMat); counter.position.set(4, 18.2, 0); counter.castShadow = true; g.add(counter);
+  const weight = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.2, 1.1), M.concreteDark); weight.position.set(5.6, 17.2, 0); weight.castShadow = true; g.add(weight);
+  const cab = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.4, 1.3), M.white); cab.position.set(0.6, 17.2, 0); cab.castShadow = true; g.add(cab);
+  const cabWin = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.6, 1.0), M.glass); cabWin.position.set(1.32, 17.3, 0); g.add(cabWin);
+  const apex = new THREE.Mesh(new THREE.BoxGeometry(0.35, 2.2, 0.35), mastMat); apex.position.set(0, 19.4, 0); g.add(apex);
+  const cable1 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 12, 6), M.dark); cable1.position.set(-6, 22.4, 0); cable1.rotation.z = 1.02; g.add(cable1);
+  const cable2 = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 12, 6), M.dark); cable2.position.set(4, 22.4, 0); cable2.rotation.z = -1.02; g.add(cable2);
+  // câble + crochet
+  const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 7, 6), M.dark); wire.position.set(-11, 14.6, 0); g.add(wire);
+  const hook = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.6, 0.3), M.yellow); hook.position.set(-11, 11, 0); hook.castShadow = true; g.add(hook);
+  const load = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 1.2), M.concrete); load.position.set(-11, 10.1, 0); load.castShadow = true; g.add(load);
+  g.position.set(x, 0, z);
+  scene.add(g);
+}
+crane(1.5, -9.5);
+
+/* ------------------------------------------------------ construction (outils) --- */
+const COL = (x, y, z, w = 0.55, h = 3.4) => box(w, h, w, M.concrete, x, y + h / 2, z);
+
+/* ---------------------------------------------------------- bureau + agent --- */
+function makeLabel(text, sub, state, y) {
+  const div = document.createElement('div');
+  div.className = 'label';
+  div.innerHTML = `<div class="box"><div class="row"><i class="dot ${state}"></i><b>${text}</b></div><span class="role">${sub}</span></div>`;
+  const obj = new CSS2DObject(div);
+  obj.position.set(0, y, 0);
+  return obj;
+}
+
+function agentAt(parent, data, x, z, rotY = 0) {
+  const g = new THREE.Group();
+  g.position.set(x, 0, z);
+  g.rotation.y = rotY;
+
+  // bureau + écran
+  const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.07, 0.75), M.wood); deskTop.position.set(0, 0.86, 0.55); deskTop.castShadow = true; g.add(deskTop);
+  for (const [dx, dz] of [[-0.66, 0.2], [0.66, 0.2], [-0.66, 0.9], [0.66, 0.9]]) {
+    const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.84, 0.07), M.steel); leg.position.set(dx, 0.43, dz); g.add(leg);
+  }
+  const screen = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 0.05), M.dark); screen.position.set(0, 1.2, 0.82); screen.castShadow = true; g.add(screen);
+  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.42), M.screen); glow.position.set(0, 1.2, 0.845); glow.rotation.y = Math.PI; g.add(glow);
+  const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.08), M.steel); stand.position.set(0, 0.95, 0.8); g.add(stand);
+
+  // chaise
+  const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), M.dark); seat.position.set(0, 0.5, -0.18); seat.castShadow = true; g.add(seat);
+  const back = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.62, 0.08), M.dark); back.position.set(0, 0.84, -0.5); back.castShadow = true; g.add(back);
+
+  // agent assis (corps + tête + casque)
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 6, 12), M.unit[data.unit]);
+  body.position.set(0, 0.92, -0.18); body.castShadow = true; g.add(body);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 18, 14), new THREE.MeshStandardMaterial({ color: 0xf1c9a5, roughness: 0.8 }));
+  head.position.set(0, 1.36, -0.16); head.castShadow = true; g.add(head);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.185, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), M.yellow);
+  helmet.position.set(0, 1.4, -0.16); helmet.castShadow = true; g.add(helmet);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 18), M.yellow);
+  brim.position.set(0, 1.42, -0.1); g.add(brim);
+
+  // bras vers le clavier
+  const armMat = M.unit[data.unit];
+  for (const dx of [-0.26, 0.26]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), armMat);
+    arm.position.set(dx, 0.92, 0.14); arm.rotation.x = 1.05; arm.castShadow = true; g.add(arm);
+  }
+
+  g.add(makeLabel(data.name, data.role, data.state, 2.05));
+  parent.add(g);
+  return g;
+}
+
+/* ---------------------------------------------------- bâtiment DEV (structure) --- */
+function devBuilding() {
+  const g = new THREE.Group();
+  g.position.set(-6.5, 0.08, 0);
+  scene.add(g);
+
+  const W = 16, D = 10;
+  // dalles
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(W, 0.22, D), M.slab); slab.position.set(0, 0.11, 0); slab.receiveShadow = true; slab.castShadow = true; g.add(slab);
+  // niveau partiel (aile droite) pour montrer le chantier en cours
+  const partial = new THREE.Mesh(new THREE.BoxGeometry(6, 0.22, D), M.concrete); partial.position.set(5, 3.5, 0); partial.castShadow = true; partial.receiveShadow = true; g.add(partial);
+
+  // poteaux : grille 6 x 4
+  const colsX = [-7.6, -4.6, -1.5, 1.5, 4.6, 7.6];
+  const colsZ = [-4.6, -1.5, 1.5, 4.6];
+  for (const x of colsX) for (const z of colsZ) {
+    const h = x > 2 ? 7 : 3.4;
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.55, h, 0.55), M.concrete);
+    c.position.set(x, h / 2, z); c.castShadow = true; c.receiveShadow = true; g.add(c);
+  }
+  // poutres du niveau partiel
+  for (const z of colsZ) {
+    const b = new THREE.Mesh(new THREE.BoxGeometry(7, 0.35, 0.4), M.concreteDark); b.position.set(5, 3.35, z); b.castShadow = true; g.add(b);
+  }
+  // garde-corps de sécurité sur la dalle partielle
+  for (const [x, z, w, d] of [[8.4, 0, 0.08, D], [5, -4.9, 7, 0.08], [5, 4.9, 7, 0.08]]) {
+    const rail = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), M.orange); rail.position.set(x, 4.9, z); g.add(rail);
+    const rail2 = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), M.orange); rail2.position.set(x, 4.4, z); g.add(rail2);
+  }
+  // barres d'armature qui dépassent (chantier)
+  for (const [x, z] of [[-4.6, 1.5], [-1.5, -4.6], [1.5, 4.6], [-7.6, -1.5]]) {
+    for (let i = 0; i < 3; i++) {
+      const rebar = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.2, 6), M.pipe);
+      rebar.position.set(x + (i - 1) * 0.14, 4.0, z); g.add(rebar);
+    }
+  }
+  // échafaudage sur la façade avant
+  for (let x = -7; x <= 7; x += 2) {
+    for (const z of [5.7, 6.4]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.2, 8), M.steel);
+      post.position.set(x, 2.1, z); post.castShadow = true; g.add(post);
+    }
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(2, 0.06, 0.06), M.steel); bar.position.set(x + 1, 2.2, 6.05); g.add(bar);
+    const bar2 = new THREE.Mesh(new THREE.BoxGeometry(2, 0.06, 0.06), M.steel); bar2.position.set(x + 1, 3.6, 6.05); g.add(bar2);
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.06, 0.7), M.wood); plank.position.set(x + 1, 3.75, 6.05); plank.castShadow = true; g.add(plank);
+  }
+
+  // bureau du chef de chantier (default) sur une estrade, à gauche
+  const platform = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 3.0), M.wood); platform.position.set(-6.4, 0.32, -3.6); platform.castShadow = true; platform.receiveShadow = true; g.add(platform);
+  const sign = new THREE.Group();
+  const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 2.2, 0.08), M.steel); post.position.set(0, 1.1, 0); sign.add(post);
+  const board = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1.0, 0.08), M.yellow); board.position.set(0, 2.2, 0); sign.add(board);
+  sign.position.set(-8.6, 0.22, -4.2);
+  g.add(sign);
+
+  // postes des agents DEV (coordonnées locales au bâtiment)
+  const spots = [
+    ['default', -6.6, -3.6, 0.2],
+    ['architecte', -3.2, -3.6, 0.1],
+    ['dev-web', 0.2, -3.6, 0],
+    ['dev-mobile', -5.4, 0.0, 0.15],
+    ['qa', -1.8, 0.0, 0],
+    ['devops', 1.6, 0.0, 0],
+    ['secu', -4.6, 3.0, 0.1],
+    ['maintenance', -0.8, 3.0, 0],
+  ];
+  for (const [name, x, z, ry] of spots) {
+    const a = TEAM.find((t) => t.name === name);
+    const onPlatform = name === 'default';
+    const holder = new THREE.Group();
+    holder.position.set(x, onPlatform ? 0.45 : 0.22, z);
+    holder.rotation.y = ry;
+    g.add(holder);
+    agentAt(holder, a, 0, 0, 0);
+  }
+
+  // étiquette de zone
+  const zt = document.createElement('div'); zt.className = 'zone-tag'; zt.textContent = 'BÂTIMENT DEV';
+  const zo = new CSS2DObject(zt); zo.position.set(-1, 12.2, 0); g.add(zo);
+}
+devBuilding();
+
+/* ------------------------------------------------------------ atelier MÉDIA --- */
+function mediaAtelier() {
+  const g = new THREE.Group();
+  g.position.set(9.5, 0.08, -2.5);
+  scene.add(g);
+
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.22, 7), M.slab); slab.position.y = 0.11; slab.receiveShadow = true; slab.castShadow = true; g.add(slab);
+  // ossature bois : poteaux + sablières, toit ouvert (seulement 2 travers)
+  for (const x of [-4, 0, 4]) for (const z of [-3.2, 3.2]) {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(0.3, 3.2, 0.3), M.wood); c.position.set(x, 1.6, z); c.castShadow = true; g.add(c);
+  }
+  for (const z of [-3.2, 3.2]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(8.4, 0.28, 0.28), M.wood); beam.position.set(0, 3.3, z); beam.castShadow = true; g.add(beam);
+  }
+  for (const x of [-4, 0, 4]) {
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 7), M.wood); beam.position.set(x, 3.3, 0); beam.castShadow = true; g.add(beam);
+  }
+  // bâche bleue sur un angle (chantier)
+  const tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.4), new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.8, side: THREE.DoubleSide }));
+  tarp.position.set(-2.6, 1.9, 3.35); g.add(tarp);
+  // table de montage / studio
+  const table = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.1, 1.1), M.wood); table.position.set(0, 1.05, -1.9); table.castShadow = true; g.add(table);
+  const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), M.steel); lamp.position.set(3.0, 1.6, -2.6); g.add(lamp);
+  const lampHead = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.5, 16, 1, true), M.dark); lampHead.position.set(2.7, 2.9, -2.5); lampHead.rotation.z = 0.7; g.add(lampHead);
+  // écran de contrôle
+  const scr = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.2, 0.08), M.dark); scr.position.set(0, 2.1, -3.05); g.add(scr);
+  const scg = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 1.0), M.screen); scg.position.set(0, 2.1, -3.0); g.add(scg);
+
+  const spots = [
+    ['media-lead', -2.2, 0.2, 0.15],
+    ['video', 0.3, 0.2, 0],
+    ['marketing', 2.8, 0.2, -0.15],
+  ];
+  for (const [name, x, z, ry] of spots) {
+    const a = TEAM.find((t) => t.name === name);
+    const holder = new THREE.Group();
+    holder.position.set(x, 0.22, z);
+    holder.rotation.y = ry;
+    g.add(holder);
+    agentAt(holder, a, 0, 0, 0);
+  }
+
+  const zt = document.createElement('div'); zt.className = 'zone-tag'; zt.textContent = 'ATELIER MÉDIA';
+  const zo = new CSS2DObject(zt); zo.position.set(0, 7.4, 0); g.add(zo);
+}
+mediaAtelier();
+
+/* ------------------------------------------------------ bureau formation (container) --- */
+function studyCabin() {
+  const g = new THREE.Group();
+  g.position.set(11, 0.08, 6.6);
+  scene.add(g);
+
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.2, 5), M.slab); slab.position.y = 0.1; slab.receiveShadow = true; slab.castShadow = true; g.add(slab);
+  // container ouvert sur l'avant (3 murs + toit plat)
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x14b8a6, roughness: 0.8 });
+  const w1 = new THREE.Mesh(new THREE.BoxGeometry(6, 2.7, 0.12), wallMat); w1.position.set(0, 1.55, -2.3); w1.castShadow = true; g.add(w1);
+  const w2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.7, 4.6), wallMat); w2.position.set(-2.94, 1.55, 0); w2.castShadow = true; g.add(w2);
+  const w3 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.7, 4.6), wallMat); w3.position.set(2.94, 1.55, 0); w3.castShadow = true; g.add(w3);
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(6.3, 0.16, 4.9), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.8 })); roof.position.set(0, 2.98, 0); roof.castShadow = true; g.add(roof);
+  // tableau blanc
+  const wb = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.3, 0.06), M.white); wb.position.set(-0.8, 1.7, -2.2); g.add(wb);
+  // étagère à classeurs
+  for (let i = 0; i < 3; i++) {
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.08, 0.4), M.wood); shelf.position.set(1.9, 0.8 + i * 0.55, -2.05); g.add(shelf);
+    for (let k = 0; k < 4; k++) {
+      const binder = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.36, 0.3), new THREE.MeshStandardMaterial({ color: [0xf59e0b, 0x3b82f6, 0xef4444, 0x22c55e][k], roughness: 0.8 }));
+      binder.position.set(1.45 + k * 0.26, 0.9 + i * 0.55, -2.05); g.add(binder);
+    }
+  }
+  // bureau de l'enseignant
+  const holder = new THREE.Group();
+  holder.position.set(-0.2, 0.2, 0.4);
+  g.add(holder);
+  agentAt(holder, TEAM.find((t) => t.name === 'enseignant'), 0, 0, 0);
+
+  const zt = document.createElement('div'); zt.className = 'zone-tag'; zt.textContent = 'BUREAU FORMATION';
+  const zo = new CSS2DObject(zt); zo.position.set(0, 5.4, 0); g.add(zo);
+}
+studyCabin();
+
+/* ------------------------------------------------------ matériaux et matériel --- */
+function props() {
+  // palette de briques
+  for (const [px, pz] of [[-15.5, 6.5], [-15.5, 3.5]]) {
+    box(1.6, 0.14, 1.2, M.wood, px, 0.15, pz);
+    for (let i = 0; i < 4; i++) box(1.3, 0.34, 0.95, M.brick, px, 0.4 + i * 0.36, pz);
+  }
+  // tas de sable + gravier
+  const sand = new THREE.Mesh(new THREE.ConeGeometry(1.9, 1.5, 20), M.sand); sand.position.set(-16.5, 0.75, -3); sand.castShadow = true; scene.add(sand);
+  const gravel = new THREE.Mesh(new THREE.ConeGeometry(1.5, 1.2, 18), new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 1 })); gravel.position.set(-13.6, 0.6, -3.4); gravel.castShadow = true; scene.add(gravel);
+  // tuyaux empilés
+  for (let i = 0; i < 6; i++) {
+    const p = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 4.2, 12), M.pipe);
+    p.rotation.z = Math.PI / 2;
+    const row = i < 3 ? 0 : 1;
+    const idx = i % 3;
+    p.position.set(-10 + idx * 0.62, 0.38 + row * 0.55, -8.4);
+    p.castShadow = true; scene.add(p);
+  }
+  // bétonnière
+  const mixer = new THREE.Group();
+  const base = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.5, 0.7), M.yellow); base.position.y = 0.35; mixer.add(base);
+  const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.4, 1.0, 16), M.orange); drum.position.set(0, 1.05, 0); drum.rotation.z = 0.9; drum.castShadow = true; mixer.add(drum);
+  const wheelMat = M.dark;
+  for (const [dx, dz] of [[-0.35, 0.38], [0.35, 0.38], [-0.35, -0.38], [0.35, -0.38]]) {
+    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.12, 14), wheelMat); w.rotation.x = Math.PI / 2; w.position.set(dx, 0.22, dz); mixer.add(w);
+  }
+  mixer.position.set(4.6, 0, 7.4);
+  scene.add(mixer);
+  // camion-benne
+  const truck = new THREE.Group();
+  boxTruck(truck);
+  truck.position.set(-16.5, 0, -9.2);
+  truck.rotation.y = 0.1;
+  scene.add(truck);
+  function boxTruck(t) {
+    const cab = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 2.0), M.yellow); cab.position.set(0, 1.15, 2.4); cab.castShadow = true; t.add(cab);
+    const win = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.55, 0.05), M.glass); win.position.set(0, 1.45, 3.4); t.add(win);
+    const bed = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.1, 3.6), M.steel); bed.position.set(0, 1.15, -0.6); bed.castShadow = true; t.add(bed);
+    const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.3, 5.6), M.dark); chassis.position.set(0, 0.55, 0); t.add(chassis);
+    for (const [dx, dz] of [[-0.95, 2.2], [0.95, 2.2], [-0.95, -0.4], [0.95, -0.4], [-0.95, -1.6], [0.95, -1.6]]) {
+      const w = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.24, 14), M.dark); w.rotation.z = Math.PI / 2; w.position.set(dx, 0.38, dz); t.add(w);
+    }
+  }
+  // cônes de signalisation et barrières
+  const coneMat = M.orange;
+  for (const [x, z] of [[-3.6, -12.3], [3.6, -12.3], [-3.4, 11.8], [3.6, 11.8], [5.6, 4.5], [-9.5, 8.2]]) {
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.62, 14), coneMat); cone.position.set(x, 0.35, z); cone.castShadow = true; scene.add(cone);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 0.12, 14), M.white); band.position.set(x, 0.4, z); scene.add(band);
+  }
+  for (const [x, z, ry] of [[-4.4, 11.6, 0], [4.4, 11.6, 0], [7.6, 4.6, 1.2]]) {
+    const barrier = new THREE.Group();
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.28, 0.08), M.orange); plank.position.y = 0.95; barrier.add(plank);
+    const plank2 = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.2, 0.08), M.white); plank2.position.y = 0.62; barrier.add(plank2);
+    for (const dx of [-0.9, 0.9]) { const leg = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.1, 0.5), M.steel); leg.position.set(dx, 0.55, 0); barrier.add(leg); }
+    barrier.position.set(x, 0, z); barrier.rotation.y = ry; scene.add(barrier);
+  }
+  // cabane de chantier (base vie) à l'entrée
+  const siteCabin = new THREE.Group();
+  const walls = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.5, 2.6), M.white); walls.position.y = 1.3; walls.castShadow = true; siteCabin.add(walls);
+  const siteRoof = new THREE.Mesh(new THREE.BoxGeometry(4.7, 0.15, 2.9), M.steel); siteRoof.position.y = 2.62; siteCabin.add(siteRoof);
+  const door = new THREE.Mesh(new THREE.BoxGeometry(0.8, 1.9, 0.06), M.dark); door.position.set(-1.2, 1.0, 1.32); siteCabin.add(door);
+  const siteWin = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.06), M.glass); siteWin.position.set(0.6, 1.6, 1.32); siteCabin.add(siteWin);
+  siteCabin.position.set(-16.5, 0, 10.4);
+  siteCabin.rotation.y = 0.15;
+  scene.add(siteCabin);
+  // panneau de chantier
+  const signG = new THREE.Group();
+  const p1 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.4, 0.1), M.steel); p1.position.set(-1.6, 1.7, 0); signG.add(p1);
+  const p2 = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.4, 0.1), M.steel); p2.position.set(1.6, 1.7, 0); signG.add(p2);
+  const panel = new THREE.Mesh(new THREE.BoxGeometry(3.8, 2.0, 0.1), M.white); panel.position.y = 2.4; panel.castShadow = true; signG.add(panel);
+  const stripe = new THREE.Mesh(new THREE.BoxGeometry(3.82, 0.26, 0.12), M.yellow); stripe.position.y = 3.28; signG.add(stripe);
+  signG.position.set(-10, 0, 12.4);
+  scene.add(signG);
+  const tag = document.createElement('div'); tag.className = 'zone-tag'; tag.textContent = 'CHANTIER HERMES · ÉQUIPE DEV';
+  const to = new CSS2DObject(tag); to.position.set(-10, 4.1, 12.4); scene.add(to);
+}
+props();
+
+/* --------------------------------------------------------------- navigation --- */
+const VIEWS = {
+  overview: { pos: new THREE.Vector3(21, 25, 32), target: new THREE.Vector3(-1, 1.2, 0) },
+  dev: { pos: new THREE.Vector3(-1.5, 15, 20), target: new THREE.Vector3(-6.5, 1.2, 0) },
+  media: { pos: new THREE.Vector3(14, 12, 14), target: new THREE.Vector3(9.5, 1.2, -2.5) },
+  bureau: { pos: new THREE.Vector3(15, 9, 16), target: new THREE.Vector3(11, 1.0, 6.6) },
+};
+let anim = null;
+function flyTo(name) {
+  const v = VIEWS[name];
+  if (!v) return;
+  anim = { t: 0, fromPos: camera.position.clone(), toPos: v.pos.clone(), fromTgt: controls.target.clone(), toTgt: v.target.clone() };
+  document.querySelectorAll('.tools button').forEach((b) => b.classList.toggle('active', b.dataset.view === name));
+}
+document.querySelectorAll('.tools button').forEach((b) => b.addEventListener('click', () => flyTo(b.dataset.view)));
+
+/* ---------------------------------------------------------------- animation --- */
+const clock = new THREE.Clock();
+let sway = 0;
+function animate() {
+  requestAnimationFrame(animate);
+  const dt = Math.min(clock.getDelta(), 0.05);
+  sway += dt;
+
+  if (anim) {
+    anim.t = Math.min(1, anim.t + dt * 1.35);
+    const k = 1 - Math.pow(1 - anim.t, 3);
+    camera.position.lerpVectors(anim.fromPos, anim.toPos, k);
+    controls.target.lerpVectors(anim.fromTgt, anim.toTgt, k);
+    if (anim.t >= 1) anim = null;
+  }
+
+  controls.update();
+  // vue d'ensemble : étiquettes compactes (prénom seul) ; vue rapprochée : rôle affiché
+  document.body.classList.toggle('compact-labels', camera.position.distanceTo(controls.target) > 30);
+  renderer.render(scene, camera);
+  labelRenderer.render(scene, camera);
+}
+animate();
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+  labelRenderer.setSize(innerWidth, innerHeight);
+});
+
+window.__maquetteReady = true;
+</script>
+</body>
+</html>
