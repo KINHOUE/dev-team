@@ -558,7 +558,9 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
     const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.84, 0.07), M.steel); leg.position.set(dx, 0.43, dz); d.add(leg);
   }
   const screen = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 0.05), M.dark); screen.position.set(0, 1.2, 0.82); screen.castShadow = true; d.add(screen);
-  const screenMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x1d7fb0, emissiveIntensity: 1.1, roughness: 0.24 });
+  const scCanvas = document.createElement('canvas'); scCanvas.width = 512; scCanvas.height = 288;
+  const scTex = new THREE.CanvasTexture(scCanvas); scTex.colorSpace = THREE.SRGBColorSpace;
+  const screenMat = new THREE.MeshBasicMaterial({ map: scTex, toneMapped: false });
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.42), screenMat); glow.position.set(0, 1.2, 0.792); glow.rotation.y = Math.PI; d.add(glow);
   const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.08), M.steel); stand.position.set(0, 0.95, 0.8); d.add(stand);
 
@@ -597,6 +599,17 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
   const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 18), helmetMat);
   brim.position.set(0, 1.42, -0.1); g.add(brim);
 
+  // visage : deux yeux et une bouche (la bouche s'anime quand l'agent parle)
+  const faceDark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 });
+  for (const dx of [-0.062, 0.062]) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 10), faceDark);
+    eye.position.set(dx, 1.405, 0.004); g.add(eye);
+    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    glint.position.set(dx + 0.009, 1.414, 0.024); g.add(glint);
+  }
+  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.02), faceDark);
+  mouth.position.set(0, 1.3, -0.004); g.add(mouth);
+
   const arms = [];
   for (const dx of [-0.26, 0.26]) {
     const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), bodyMat);
@@ -632,6 +645,7 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
   agentRoots.push(g);
   agents.push({
     desk, group: g, deskGroup: d, arms, legs, ring, screenMat, labelEl: div, topLabel: obj,
+    screenCanvas: scCanvas, screenCtx: scCanvas.getContext('2d'), screenTex: scTex, mouth, speakUntil: 0,
     phase: Math.random() * 10, home, homeRot: rotY, barrow, walk: null, queue: [],
   });
   return g;
@@ -869,14 +883,61 @@ props();
 /* ============================================================ 4. ÉTATS LIVE === */
 const COLOR_CSS = { working: '#22c55e', queued: '#38bdf8', blocked: '#f87171', idle: '#64748b' };
 
+/* ---- écrans : contenu dessiné sur canvas (état, tâche en cours, dernier message) ---- */
+const SCREEN_STYLE = {
+  working: { bg: '#0b2a4a', fg: '#7dd3fc', label: 'au travail' },
+  queued: { bg: '#3a2c08', fg: '#fde68a', label: 'en attente' },
+  blocked: { bg: '#4a1414', fg: '#fca5a5', label: 'BLOQUÉ' },
+  idle: { bg: '#1e293b', fg: '#cbd5e1', label: 'au repos' },
+};
+const recentScreen = {};
+function wrapLines(ctx, text, maxW, maxLines) {
+  const words = String(text || '').split(/\s+/).filter(Boolean);
+  const lines = [];
+  let cur = '';
+  for (const w of words) {
+    const t = cur ? cur + ' ' + w : w;
+    if (ctx.measureText(t).width > maxW && cur) {
+      lines.push(cur);
+      cur = w;
+      if (lines.length >= maxLines) break;
+    } else cur = t;
+  }
+  if (cur && lines.length < maxLines) lines.push(cur);
+  return lines;
+}
+function drawAgentScreen(a) {
+  if (!a.screenCtx) return;
+  const st = SCREEN_STYLE[a.desk.state] || SCREEN_STYLE.idle;
+  const c = a.screenCanvas, ctx = a.screenCtx;
+  ctx.fillStyle = st.bg; ctx.fillRect(0, 0, c.width, c.height);
+  ctx.fillStyle = 'rgba(255,255,255,.13)'; ctx.fillRect(0, 0, c.width, 42);
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = st.fg; ctx.font = 'bold 24px sans-serif';
+  ctx.fillText((a.desk.name + ' · ' + st.label).slice(0, 34), 14, 23);
+  const chat = recentScreen[a.desk.name];
+  const live = chat && chat.until > performance.now();
+  const body = live ? chat.text : (a.desk.current ? a.desk.current.title : '(aucune tâche)');
+  ctx.font = '22px sans-serif';
+  ctx.fillStyle = live ? '#fef08a' : st.fg;
+  const lines = wrapLines(ctx, body, c.width - 28, 7);
+  lines.forEach((ln, i) => ctx.fillText(ln, 14, 66 + i * 30));
+  a.screenTex.needsUpdate = true;
+}
+function showOnScreen(name, text, ms = 18000, speakMs = 4000) {
+  recentScreen[name] = { text: String(text || '').slice(0, 400), until: performance.now() + ms };
+  const a = agentByName(name);
+  if (!a) return;
+  drawAgentScreen(a);
+  a.speakUntil = t + speakMs / 1000;
+}
+
 function applyDeskState(a) {
   const desk = a.desk;
   const color = STATE_COLOR[desk.state] || STATE_COLOR.idle;
   a.ring.material.color.setHex(color);
   a.ring.material.opacity = desk.state === 'working' ? 0.9 : 0.55;
-  a.screenMat.emissiveIntensity = desk.state === 'working' ? 1.8 : desk.state === 'queued' ? 1.2 : desk.state === 'blocked' ? 1.0 : 0.75;
-  a.screenMat.color.setHex(desk.state === 'blocked' ? 0xf87171 : desk.state === 'queued' ? 0xfde68a : 0x38bdf8);
-  a.screenMat.emissive.setHex(desk.state === 'blocked' ? 0xb91c1c : desk.state === 'queued' ? 0xb45309 : 0x1d7fb0);
+  drawAgentScreen(a);
   const dot = a.labelEl.querySelector('.dot');
   if (dot) dot.style.background = COLOR_CSS[desk.state] || COLOR_CSS.idle;
   a.labelEl.title = desk.current ? desk.current.title : '';
@@ -1001,6 +1062,7 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
   list.push({ who: 'agent', text: full ? '… session Hermès complète en cours (outils + mémoire, 20–40 s)' : '… l\'agent répond (2–6 s)', pending: true });
   input.value = '';
   renderChat(name);
+  showOnScreen(name, 'Vous : ' + text, 9000, 1500);
   msgEl.className = 'msg'; msgEl.textContent = '';
   const btn = document.getElementById('chatSend'); btn.disabled = true;
   try {
@@ -1014,9 +1076,11 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
     if (cur.length && cur[cur.length - 1].pending) cur.pop();
     if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
     cur.push({ who: 'agent', text: res.reply || '(réponse vide)' });
+    showOnScreen(name, res.reply || '(réponse vide)', 25000, 5000);
     for (const act of res.actions || []) {
       cur.push({ who: 'action', text: `⚒ Tâche ${act.id} confiée à ${act.assignee} (${act.status}) : ${act.title}` });
       triggerTransfer(name, act.assignee, 'task');
+      showOnScreen(act.assignee, 'Nouvelle tâche : ' + act.title, 25000, 4000);
     }
     msgEl.className = 'msg ok';
     msgEl.textContent = res.mode === 'rapide'
@@ -1281,6 +1345,11 @@ function animate() {
     }
     const pulse = working ? 0.78 + Math.sin(t * 3 + a.phase) * 0.14 : 0.55;
     a.ring.material.opacity = pulse;
+    // bouche : s'ouvre/ferme quand l'agent parle
+    if (a.mouth) {
+      const talking = a.speakUntil && a.speakUntil > t;
+      a.mouth.scale.y = talking ? 1 + Math.abs(Math.sin(t * 18 + a.phase)) * 1.8 : 1;
+    }
   }
   updateWalkers(dt);
 

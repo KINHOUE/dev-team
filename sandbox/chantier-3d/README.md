@@ -55,6 +55,10 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
     (mémoire, skills, outils), réponse plus lente car chaque message relance le CLI Hermès (~10 s de démarrage).
   - Le proxy est démarré automatiquement par le cockpit s'il ne tourne pas (vérifié au démarrage et à chaque message).
 - **Postes équipés** : chaque bureau a son écran, son **clavier** (touches dessinées sur texture) et sa souris.
+- **Visages** : chaque agent a deux **yeux** (avec reflet) et une **bouche** qui s'anime quand il parle.
+- **Écrans vivants** : le moniteur affiche un vrai contenu dessiné sur canvas — en-tête `nom · état`
+  (bleu au travail, jaune en attente, rouge bloqué, gris au repos), la tâche en cours, et pendant
+  25 s le dernier message échangé (le vôtre, sa réponse, ou « Nouvelle tâche : … » chez le destinataire).
 - **Agents mobiles avec brouette** : chaque nouvel échange du board (`tâche`, `livré`, `msg`, `lien`)
   déclenche un déplacement. L'agent émetteur se lève (il a des **jambes et des chaussures** qui alternent
   en marchant), pousse une **brouette orange chargée**
