@@ -554,7 +554,6 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
   const screen = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.52, 0.05), M.dark); screen.position.set(0, 1.2, 0.82); screen.castShadow = true; d.add(screen);
   const screenMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x1d7fb0, emissiveIntensity: 1.1, roughness: 0.24 });
   const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.42), screenMat); glow.position.set(0, 1.2, 0.792); glow.rotation.y = Math.PI; d.add(glow);
-  const glowBack = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.42), screenMat); glowBack.position.set(0, 1.2, 0.849); d.add(glowBack);
   const stand = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.14, 0.08), M.steel); stand.position.set(0, 0.95, 0.8); d.add(stand);
 
   const seat = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.08, 0.62), M.dark); seat.position.set(0, 0.5, -0.18); seat.castShadow = true; d.add(seat);
