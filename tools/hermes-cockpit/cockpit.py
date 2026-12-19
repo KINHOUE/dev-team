@@ -267,7 +267,7 @@ def collect(hermes: Path | None = None) -> dict:
     # --- profils
     profiles = []
     prof_dir = hermes / "profiles"
-    roots = [("default", hermes)] + [(d.name, d) for d in sorted(prof_dir.iterdir()) if d.is_dir()] if prof_dir.exists() else [("default", hermes)]
+    roots = [("default", hermes)] + [(d.name, d) for d in sorted(prof_dir.iterdir()) if d.is_dir() and d.name != "default"] if prof_dir.exists() else [("default", hermes)]
     for name, d in roots:
         info = parse_model(d / "config.yaml")
         profiles.append({"name": name, "model": info.get("model", ""), "provider": info.get("provider", "")})
@@ -324,6 +324,152 @@ def collect(hermes: Path | None = None) -> dict:
             }
         )
 
+    # --- bureau : un poste par agent + flux de communications
+    roles = {
+        "default": ("Orchestrateur Dev · fullstack", "dev"),
+        "architecte": ("Conception & découpage", "dev"),
+        "dev-web": ("API + front web", "dev"),
+        "dev-mobile": ("App Expo / React Native", "dev"),
+        "qa": ("Tests & bugs", "dev"),
+        "devops": ("Déploiement & CI/CD", "dev"),
+        "secu": ("Audit sécurité", "dev"),
+        "maintenance": ("Santé de l'équipe", "dev"),
+        "media-lead": ("Orchestrateur Média", "media"),
+        "video": ("Scripts & storyboards", "media"),
+        "marketing": ("Copy & stratégie", "media"),
+        "enseignant": ("Formateur personnel", "autre"),
+    }
+    task_by_id = {t["id"]: t for t in tasks}
+    last_session_by_agent = {}
+    for s in sessions:
+        a = s.get("agent")
+        if a and (a not in last_session_by_agent or (s["started_at"] or 0) > last_session_by_agent[a]):
+            last_session_by_agent[a] = s["started_at"] or 0
+
+    cost_by_agent = {a["key"]: a for a in by_agent}
+    desks = []
+    for p in profiles:
+        name = p["name"]
+        mine = [t for t in tasks if t["assignee"] == name]
+        running = [t for t in mine if t["status"] == "running"]
+        queued = [t for t in mine if t["status"] in ("ready", "scheduled", "todo", "review")]
+        blocked = [t for t in mine if t["status"] == "blocked"]
+        current = (running or queued or blocked or [None])[0]
+        if running:
+            desk_state = "working"
+        elif queued:
+            desk_state = "queued"
+        elif blocked:
+            desk_state = "blocked"
+        else:
+            desk_state = "idle"
+        stamps = [float(v) for v in [last_session_by_agent.get(name)] if v]
+        for t in mine:
+            for f in ("last_heartbeat_at", "started_at", "completed_at"):
+                if t.get(f):
+                    stamps.append(float(t[f]))
+        desc, unit = roles.get(name, ("Agent", "autre"))
+        hb = None
+        if current is not None:
+            hb = current.get("last_heartbeat_at") or current.get("started_at")
+        desks.append(
+            {
+                "name": name,
+                "role": desc,
+                "unit": unit,
+                "model": p.get("model", ""),
+                "provider": p.get("provider", ""),
+                "state": desk_state,
+                "current": {
+                    "id": current["id"],
+                    "title": current["title"],
+                    "status": current["status"],
+                    "heartbeat_age": round(now - float(hb)) if hb and current["status"] == "running" else None,
+                    "worker_alive": pid_alive(current.get("worker_pid")) if current and current["status"] == "running" else False,
+                }
+                if current
+                else None,
+                "counts": {
+                    "running": len(running),
+                    "queued": len(queued),
+                    "blocked": len(blocked),
+                    "done": sum(1 for t in mine if t["status"] == "done"),
+                },
+                "last_activity_at": max(stamps) if stamps else None,
+                "cost": round((cost_by_agent.get(name) or {}).get("cost", 0), 4),
+                "sessions": (cost_by_agent.get(name) or {}).get("sessions", 0),
+            }
+        )
+
+    comms = []
+
+    def short(text, n=220):
+        return " ".join(str(text or "").split())[:n]
+
+    for c in rows(kanban, "select task_id, author, body, created_at from task_comments order by id desc limit 120"):
+        t = task_by_id.get(c["task_id"]) or {}
+        comms.append(
+            {
+                "ts": float(c["created_at"] or 0),
+                "kind": "comment",
+                "from": c["author"] or "?",
+                "to": t.get("assignee") if t.get("assignee") != c["author"] else None,
+                "task": t.get("title", c["task_id"]),
+                "text": short(c["body"]),
+            }
+        )
+    for t in tasks:
+        if t.get("created_at"):
+            comms.append(
+                {
+                    "ts": float(t["created_at"]),
+                    "kind": "task",
+                    "from": t.get("created_by") or "?",
+                    "to": t.get("assignee"),
+                    "task": t["title"],
+                    "text": short(t["title"]),
+                }
+            )
+        if t.get("completed_at"):
+            comms.append(
+                {
+                    "ts": float(t["completed_at"]),
+                    "kind": "done",
+                    "from": t.get("assignee") or "?",
+                    "to": t.get("created_by"),
+                    "task": t["title"],
+                    "text": short(t.get("result") or t["title"]),
+                }
+            )
+    for r in runs:
+        if r.get("error"):
+            t = task_by_id.get(r["task_id"]) or {}
+            comms.append(
+                {
+                    "ts": float(r.get("ended_at") or r.get("started_at") or 0),
+                    "kind": "error",
+                    "from": r.get("profile") or "?",
+                    "to": t.get("created_by"),
+                    "task": t.get("title", r["task_id"]),
+                    "text": short(r["error"]),
+                }
+            )
+    for l in rows(kanban, "select parent_id, child_id from task_links"):
+        parent = task_by_id.get(l["parent_id"]) or {}
+        child = task_by_id.get(l["child_id"]) or {}
+        comms.append(
+            {
+                "ts": float(child.get("created_at") or 0),
+                "kind": "link",
+                "from": parent.get("assignee") or "?",
+                "to": child.get("assignee"),
+                "task": child.get("title", ""),
+                "text": f"dépend de « {short(parent.get('title', ''), 80)} »",
+            }
+        )
+    comms.sort(key=lambda c: -c["ts"])
+    comms = comms[:90]
+
     for con in (state, kanban):
         if con:
             con.close()
@@ -352,6 +498,8 @@ def collect(hermes: Path | None = None) -> dict:
         ],
         "kanban": kanban_summary,
         "profiles": profiles,
+        "desks": desks,
+        "comms": comms,
         "sessions": recent_sessions,
         "vault": vault_info,
     }
@@ -427,8 +575,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
-        if parsed.path in ("/", "/index.html"):
+        if parsed.path in ("/", "/index.html", "/cockpit"):
             page = (HERE / "cockpit.html").read_bytes()
+            self._send(200, page, "text/html; charset=utf-8")
+        elif parsed.path in ("/bureau", "/bureau.html"):
+            page = (HERE / "bureau.html").read_bytes()
             self._send(200, page, "text/html; charset=utf-8")
         elif parsed.path == "/api/data":
             self._send(200, json.dumps(collect(self.hermes)).encode(), "application/json; charset=utf-8")

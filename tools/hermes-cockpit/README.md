@@ -30,6 +30,22 @@ Double-clic possible sur `start.bat` (Windows).
 
 Rafraîchissement automatique toutes les 5 s (case à cocher), bouton *Rafraîchir*, rafraîchissement par `^R`.
 
+## Bureau & communications (`/bureau`)
+
+Vue « open space » : **un poste par agent** (les 12 profils), regroupés par unité (Dev, Média, hors unités).
+
+- **État** : `Au travail` (tâche `running` + worker vivant), `En file` (tâche prête/en attente),
+  `Bloqué` (tâche en échec), `Au repos`.
+- **Poste** : pastille d'état, rôle, tâche en cours + heartbeat, modèle, tâches terminées, coût, dernière activité.
+- **Communications entre agents** — flux unifié, filtrable par agent et par type :
+  - `MSG` : commentaires de tâche (`task_comments`, auteur → agent assigné) ;
+  - `TÂCHE` : délégation (créateur → assigné) ;
+  - `LIVRÉ` : tâche terminée (assigné → créateur) avec le résumé ;
+  - `ÉCHEC` : run en erreur (agent → créateur) avec le message ;
+  - `LIEN` : dépendance entre tâches (`task_links`, parent → enfant).
+
+Tout est dans `/api/data` (`desks`, `comms`), rafraîchi toutes les 5 s comme le reste.
+
 ## Coffre Obsidian
 
 Par défaut : `C:\Users\PC\Documents\Obsidian Vault` (convention du skill `obsidian`).
@@ -44,4 +60,4 @@ Sinon, définir `OBSIDIAN_VAULT_PATH` (variable d'environnement ou ligne dans `~
 
 ## Captures
 
-`docs/cockpit.png`, `docs/cockpit-vault.png`.
+`docs/cockpit.png`, `docs/cockpit-vault.png`, `docs/bureau.png`, `docs/bureau-comms.png`.
