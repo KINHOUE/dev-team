@@ -951,6 +951,7 @@ function openPanel(name) {
   openName = name;
   fillPanel(d);
   renderChat(name);
+  loadHistory(name);
   const sel = document.getElementById('taskAssignee');
   if (sel) sel.value = name;
 }
@@ -959,12 +960,25 @@ document.getElementById('panelClose').addEventListener('click', () => { panel.cl
 /* message direct : POST /api/chat -> `hermes -p <agent> chat -Q -q <msg>` (session reprise) */
 const chats = {};
 const chatBusy = {};
+async function loadHistory(name) {
+  if (chatBusy[name]) return;
+  try {
+    const r = await fetch(COCKPIT.replace('/api/data', '/api/chat/history?agent=' + encodeURIComponent(name)));
+    const res = await r.json();
+    if (!res.ok || !Array.isArray(res.messages) || chatBusy[name]) return;
+    chats[name] = res.messages.map((m) => ({
+      who: m.who === 'me' ? 'me' : m.who === 'action' ? 'action' : 'agent',
+      text: m.text || '',
+    }));
+    if (openName === name) renderChat(name);
+  } catch (e) { /* hors ligne : on garde l'existant */ }
+}
 function renderChat(name) {
   const log = document.getElementById('chatLog');
   if (!log) return;
-  const list = chats[name] || [];
+  const list = (chats[name] || []).slice(-120);
   if (!list.length) {
-    log.innerHTML = '<div class="empty">Aucun message. Écris-lui : il répond dans sa vraie session Hermes (10–40 s).</div>';
+    log.innerHTML = '<div class="empty">Aucun message. Écris-lui : réponse en ~2 s ; l\'historique est conservé et rechargé à chaque ouverture.</div>';
     return;
   }
   log.innerHTML = list.map((m) => `<div class="bub ${m.who}${m.pending ? ' pending' : ''}">${esc(m.text)}</div>`).join('');

@@ -46,6 +46,10 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
     **Mémoire projets** : le prompt inclut le contenu de `Obsidian Vault/Projets.md` et de
     `memories/MEMORY.md` (extraits, cache 60 s) → il connaît les projets (Todo App v2 Finances, extension
     Relance auto, Cockpit, dépôt GitHub…).
+  - **Historique complet** : chaque échange (message, réponse, action `confier_tache`) est enregistré dans
+    `<hermes_home>/chantier_chat.json` (400 messages max par agent) ; l'API `GET /api/chat/history?agent=<nom>`
+    le restitue et la page le recharge à chaque ouverture de fiche. Le prompt du chat rapide remonte tout
+    l'historique depuis la fin dans un budget de ~8000 caractères (au lieu des 10 derniers messages).
   - **session Hermès complète** (case à cocher, 20–40 s) → `POST /api/chat {fast:false}` →
     `hermes -p <agent> chat -Q -q "<message>"` avec `--resume <session_id>` : vraie session de l'agent
     (mémoire, skills, outils), réponse plus lente car chaque message relance le CLI Hermès (~10 s de démarrage).

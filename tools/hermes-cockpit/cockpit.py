@@ -710,7 +710,7 @@ def desk_snapshot(hermes: Path, name: str) -> dict:
                     extra = f"({cur[:40]})" if cur else ""
                     team.append(f"{x['name']}:{state_code.get(x.get('state'), '?')}{extra}")
                 comms = [f"- {c.get('from')}→{c.get('to') or '?'} : {str(c.get('text', ''))[:80]}"
-                         for c in (d.get("comms") or [])[:3]]
+                         for c in (d.get("comms") or [])[:10]]
                 _snap["desks"] = desks
                 _snap["team"] = " ; ".join(team)
                 _snap["comms"] = "\n".join(comms)
@@ -811,6 +811,45 @@ def _proxy_completion(payload: dict) -> tuple[int, dict]:
         return 502, {"error": str(exc)}
 
 
+_chat_store_lock = threading.Lock()
+
+
+def _chat_store_path(hermes: Path) -> Path:
+    return hermes / "chantier_chat.json"
+
+
+def load_chat_history(hermes: Path, agent: str) -> list[dict]:
+    with _chat_store_lock:
+        try:
+            data = json.loads(_chat_store_path(hermes).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        return list(data.get(agent) or [])
+
+
+def append_chat_history(hermes: Path, agent: str, entries: list[dict]) -> None:
+    if not entries:
+        return
+    with _chat_store_lock:
+        path = _chat_store_path(hermes)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        hist = data.setdefault(agent, [])
+        now = round(time.time(), 1)
+        for e in entries:
+            item = dict(e)
+            item.setdefault("ts", now)
+            hist.append(item)
+        if len(hist) > 400:
+            del hist[:-400]
+        try:
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+
 def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     assignee = str(payload.get("assignee") or "").strip()
     message = str(payload.get("message") or "").strip()
@@ -827,11 +866,24 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     desk = desk_snapshot(hermes, assignee)
     # modèle le plus rapide mesuré (≈1,3 s porte-à-porte) ; l'agent garde son rôle et son contexte cockpit
     model = FAST_MODEL
-    history = _fast_history.setdefault(assignee, [])
-    if reset:
-        history.clear()
+    stored = [] if reset else load_chat_history(hermes, assignee)
+    # budget de contexte : on remonte l'historique complet depuis la fin tant que ça tient dans ~8000 caractères
+    budget = 8000
+    ctx_msgs = []
+    for m in reversed(stored):
+        role = "user" if m.get("role") == "user" else "assistant"
+        content = str(m.get("content") or "").strip()
+        if not content:
+            continue
+        if m.get("role") == "action":
+            content = "[action cockpit] " + content
+        if len(content) + 12 > budget:
+            break
+        budget -= len(content) + 12
+        ctx_msgs.append({"role": role, "content": content})
+    ctx_msgs.reverse()
     messages = [{"role": "system", "content": build_fast_prompt(assignee, desk, hermes)}]
-    messages += history[-10:]
+    messages += ctx_msgs
     messages.append({"role": "user", "content": message})
     t0 = time.time()
     actions: list[dict] = []
@@ -871,9 +923,12 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
             messages.append({"role": "tool", "tool_call_id": call.get("id"), "name": name, "content": tool_content})
     if not reply:
         reply = "C'est fait." if actions else "(pas de réponse)"
-    history.append({"role": "user", "content": message})
-    history.append({"role": "assistant", "content": reply})
-    del history[:-24]
+    entries = [{"role": "user", "content": message}]
+    for act in actions:
+        entries.append({"role": "action",
+                        "content": f"Tâche {act.get('id')} confiée à {act.get('assignee')} ({act.get('status')}) : {act.get('title')}"})
+    entries.append({"role": "assistant", "content": reply})
+    append_chat_history(hermes, assignee, entries)
     return 200, {
         "ok": True, "reply": reply, "elapsed": round(time.time() - t0, 1),
         "mode": "rapide", "model": model, "resumed": True, "actions": actions,
@@ -930,6 +985,10 @@ def chat_with_agent(hermes: Path, payload: dict) -> tuple[int, dict]:
         reply = "\n".join(lines).strip() or "\n".join(err_lines).strip()
         if new_sid:
             _chat_sessions[assignee] = new_sid
+        append_chat_history(hermes, assignee, [
+            {"role": "user", "content": message},
+            {"role": "assistant", "content": reply},
+        ])
         return 200, {"ok": True, "reply": reply, "session_id": new_sid, "elapsed": elapsed, "resumed": bool(sid)}
     finally:
         lock.release()
@@ -1007,6 +1066,15 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(404, b"chantier-3d introuvable (sandbox/chantier-3d/chantier.html)", "text/plain")
         elif parsed.path == "/api/data":
             self._send(200, json.dumps(collect(self.hermes)).encode(), "application/json; charset=utf-8")
+        elif parsed.path == "/api/chat/history":
+            agent = qs.get("agent", [""])[0]
+            hist = load_chat_history(self.hermes, agent)
+            msgs = []
+            for m in hist:
+                role = m.get("role")
+                who = {"user": "me", "assistant": "agent", "action": "action"}.get(role, "agent")
+                msgs.append({"who": who, "text": m.get("content", ""), "ts": m.get("ts")})
+            self._send(200, json.dumps({"ok": True, "agent": agent, "messages": msgs}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif parsed.path == "/api/vault/search":
             q = qs.get("q", [""])[0]
             self._send(200, json.dumps(vault_search(self.hermes, q)).encode(), "application/json; charset=utf-8")
