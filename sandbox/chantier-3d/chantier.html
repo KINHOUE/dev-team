@@ -497,7 +497,7 @@ function updateWalkers(dt) {
     const w = a.walk;
     if (w.phase === 'pause') {
       w.timer -= dt;
-      for (const arm of a.arms) arm.rotation.x = 0.55;
+      for (const arm of a.arms) arm.rotation.x = -0.25;
       if (w.timer <= 0) {
         a.barrow.userData.load.visible = false;
         w.phase = 'back';
@@ -522,7 +522,7 @@ function updateWalkers(dt) {
       a.group.rotation.y = lerpAngle(a.group.rotation.y, Math.atan2(hx, hz), Math.min(1, dt * 8));
     }
     a.barrow.userData.wheel.rotation.x -= dt * 7;
-    for (const arm of a.arms) arm.rotation.x = 0.55;
+    for (const arm of a.arms) arm.rotation.x = -0.25;
     // marche : jambes qui alternent
     const sw = Math.sin(t * 10 + a.phase) * 0.6;
     a.legs[0].rotation.x = sw;
@@ -589,45 +589,104 @@ function agentAt(parent, desk, x, z, rotY = 0, baseY = 0, look = {}) {
   if (look.scale) g.scale.setScalar(sc);
 
   const bodyMat = look.lead ? new THREE.MeshStandardMaterial({ color: 0x1e3a8a, roughness: 0.7 }) : (M.unit[desk.unit] || M.unit.dev);
-  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.2, 0.34, 6, 12), bodyMat);
-  body.position.set(0, 0.92, -0.18); body.castShadow = true; g.add(body);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.165, 18, 14), new THREE.MeshStandardMaterial({ color: 0xf1c9a5, roughness: 0.8 }));
-  head.position.set(0, 1.36, -0.16); head.castShadow = true; g.add(head);
+
+  // --- apparence humaine : carnation, coiffure et visage variés selon l'agent ---
+  let _h = 0; for (const ch of String(desk.name)) _h = (_h * 31 + ch.charCodeAt(0)) >>> 0;
+  const SKINS = [0xf1c9a5, 0xe8b48f, 0xd9a066, 0xc68642, 0xa9714b];
+  const HAIRS = [0x2b1d14, 0x111827, 0x4a2f1b, 0x6b4423, 0x1f1f1f, 0x8b5a2b];
+  const skinMat = new THREE.MeshStandardMaterial({ color: SKINS[_h % SKINS.length], roughness: 0.78 });
+  const skinShade = new THREE.MeshStandardMaterial({ color: new THREE.Color(SKINS[_h % SKINS.length]).multiplyScalar(0.88), roughness: 0.8 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: HAIRS[(_h >> 3) % HAIRS.length], roughness: 0.9 });
+  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 });
+  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.8 });
+
+  // membre (capsule) tendu entre deux points ; boule (sphère décorée)
+  const limb = (a, b, r, mat, parent) => {
+    const from = new THREE.Vector3(...a), to = new THREE.Vector3(...b);
+    const dir = new THREE.Vector3().subVectors(to, from);
+    const len = dir.length();
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, Math.max(0.01, len - 2 * r), 4, 10), mat);
+    m.position.copy(from).add(to).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+    m.castShadow = true; parent.add(m);
+    return m;
+  };
+  const ball = (x, y, z, r, mat, sx = 1, sy = 1, sz = 1, parent = g) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), mat);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = true; parent.add(m);
+    return m;
+  };
+
+  // bassin, torse (trapu, épaules arrondies), ceinture
+  ball(0, 0.60, -0.17, 0.155, pantsMat, 1.18, 0.72, 0.95);
+  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.17, 0.26, 8, 16), bodyMat);
+  torso.position.set(0, 0.90, -0.17); torso.scale.set(1.1, 1, 0.74); torso.castShadow = true; g.add(torso);
+  const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.171, 0.176, 0.04, 18), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6 }));
+  belt.position.set(0, 0.675, -0.17); belt.scale.z = 0.76; g.add(belt);
+
+  // cou, tête, mâchoire, oreilles
+  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.062, 0.11, 12), skinShade);
+  neck.position.set(0, 1.19, -0.172); g.add(neck);
+  const head = ball(0, 1.35, -0.175, 0.148, skinMat, 0.95, 1.05, 0.97);
+  ball(0, 1.275, -0.16, 0.112, skinMat, 0.9, 0.72, 0.85);            // menton / mâchoire
+  for (const dx of [-0.148, 0.148]) ball(dx, 1.345, -0.17, 0.033, skinMat, 0.5, 1, 0.85); // oreilles
+
+  // cheveux : calotte avant, arrière du crâne (rim autour des oreilles)
+  const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.155, 18, 10, 0, Math.PI * 2, 0, Math.PI * 0.40), hairMat);
+  hairCap.position.set(0, 1.372, -0.182); hairCap.rotation.x = -0.22; hairCap.castShadow = true; g.add(hairCap);
+  ball(0, 1.355, -0.212, 0.133, hairMat, 1.03, 0.92, 0.95);
+
+  // casque de chantier (dôme + visière + nervure)
   const helmetMat = look.lead ? M.white : M.yellow;
-  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.185, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), helmetMat);
-  helmet.position.set(0, 1.4, -0.16); helmet.castShadow = true; g.add(helmet);
-  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.03, 18), helmetMat);
-  brim.position.set(0, 1.42, -0.1); g.add(brim);
+  const helmet = new THREE.Mesh(new THREE.SphereGeometry(0.18, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), helmetMat);
+  helmet.position.set(0, 1.43, -0.175); helmet.castShadow = true; g.add(helmet);
+  const brim = new THREE.Mesh(new THREE.CylinderGeometry(0.195, 0.195, 0.03, 20), helmetMat);
+  brim.position.set(0, 1.445, -0.1); g.add(brim);
+  const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.05, 0.34), helmetMat);
+  ridge.position.set(0, 1.578, -0.175); g.add(ridge);
 
-  // visage : deux yeux et une bouche (la bouche s'anime quand l'agent parle)
+  // visage : sourcils, yeux (blanc + iris + reflet), nez, bouche souriante (animée quand l'agent parle)
   const faceDark = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.45 });
-  for (const dx of [-0.062, 0.062]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.027, 12, 10), faceDark);
-    eye.position.set(dx, 1.405, 0.004); g.add(eye);
-    const glint = new THREE.Mesh(new THREE.SphereGeometry(0.008, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffffff }));
-    glint.position.set(dx + 0.009, 1.414, 0.024); g.add(glint);
+  const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35 });
+  const glintMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  for (const dx of [-0.05, 0.05]) {
+    ball(dx, 1.384, -0.040, 0.022, eyeWhite, 0.88, 1.0, 0.38);         // blanc de l'œil
+    ball(dx, 1.383, -0.047, 0.012, faceDark, 1, 1, 0.5);              // iris (regarde devant)
+    ball(dx + 0.004, 1.389, -0.054, 0.0042, glintMat);                 // reflet
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.013, 0.012), new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.7 }));
+    brow.position.set(dx, 1.413, -0.057); brow.rotation.z = dx < 0 ? 0.14 : -0.14; g.add(brow);
   }
-  const mouth = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.022, 0.02), faceDark);
-  mouth.position.set(0, 1.3, -0.004); g.add(mouth);
+  ball(0, 1.34, -0.038, 0.019, skinShade, 0.85, 1.0, 1.1);            // nez
+  const mouth = new THREE.Mesh(new THREE.TorusGeometry(0.031, 0.005, 6, 14, Math.PI), faceDark);
+  mouth.position.set(0, 1.298, -0.043); mouth.rotation.z = Math.PI; g.add(mouth);
 
+  // bras : épaule → coude → avant-bras → main sur le clavier (groupe pivot à l'épaule)
   const arms = [];
-  for (const dx of [-0.26, 0.26]) {
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.06, 0.3, 4, 8), bodyMat);
-    arm.position.set(dx, 0.92, 0.14); arm.rotation.x = 1.05; arm.castShadow = true; g.add(arm);
+  for (const s of [-1, 1]) {
+    const S = [s * 0.182, 1.045, -0.185];
+    const arm = new THREE.Group(); arm.position.set(...S); g.add(arm);
+    const E = [s * 0.045, -0.25, 0.185];       // coude (local à l'épaule)
+    const W = [-s * 0.045, -0.095, 0.51];      // poignet (local à l'épaule)
+    ball(0, 0, 0, 0.058, bodyMat, 1, 0.82, 0.95, arm);              // manche d'épaule
+    limb([0, 0, 0], [E[0] * 0.42, E[1] * 0.42, E[2] * 0.42], 0.052, bodyMat, arm); // manche courte
+    limb([E[0] * 0.42, E[1] * 0.42, E[2] * 0.42], E, 0.045, skinMat, arm);         // bras
+    ball(E[0], E[1], E[2], 0.047, skinMat, 1, 1, 1, arm);                          // coude
+    limb(E, W, 0.045, skinMat, arm);                                               // avant-bras
+    ball(W[0], W[1], W[2] + 0.02, 0.052, skinMat, 1, 0.72, 1.18, arm);             // main
     arms.push(arm);
   }
 
-  // jambes + chaussures (pivot à la hanche pour marcher)
-  const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1f2937, roughness: 0.85 });
-  const shoeMat = new THREE.MeshStandardMaterial({ color: 0x0b0f19, roughness: 0.8 });
+  // jambes : cuisse, genou, tibia, chaussure (pivot à la hanche pour marcher)
   const legs = [];
-  for (const dx of [-0.1, 0.1]) {
+  for (const dx of [-0.095, 0.095]) {
     const hip = new THREE.Group();
-    hip.position.set(dx, 0.5, 0);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.32, 4, 10), pantsMat);
-    leg.position.set(0, -0.2, 0); leg.castShadow = true; hip.add(leg);
-    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.09, 0.26), shoeMat);
-    shoe.position.set(0, -0.47, 0.05); shoe.castShadow = true; hip.add(shoe);
+    hip.position.set(dx, 0.58, -0.17);
+    limb([0, 0, 0], [0, -0.24, 0.015], 0.078, pantsMat, hip);          // cuisse
+    ball(0, -0.245, 0.015, 0.072, pantsMat, 1, 1, 1, hip);              // genou
+    limb([0, -0.25, 0.02], [0, -0.49, 0.03], 0.06, pantsMat, hip);      // tibia
+    const shoe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.085, 0.25), shoeMat);
+    shoe.position.set(0, -0.535, 0.085); shoe.castShadow = true; hip.add(shoe);
+    ball(0, -0.52, 0.19, 0.055, shoeMat, 1.0, 0.75, 1.0, hip);          // bout arrondi
     g.add(hip);
     legs.push(hip);
   }
@@ -1346,7 +1405,7 @@ function animate() {
     const working = a.desk.state === 'working';
     if (!a.walk) {
       for (let i = 0; i < a.arms.length; i++) {
-        const base = 1.05;
+        const base = 0;
         a.arms[i].rotation.x = working ? base + Math.sin(t * 9 + a.phase + i * 1.7) * 0.09 : base;
       }
     }
@@ -1355,7 +1414,7 @@ function animate() {
     // bouche : s'ouvre/ferme quand l'agent parle
     if (a.mouth) {
       const talking = a.speakUntil && a.speakUntil > t;
-      a.mouth.scale.y = talking ? 1 + Math.abs(Math.sin(t * 18 + a.phase)) * 1.8 : 1;
+      a.mouth.scale.y = talking ? 1 + Math.abs(Math.sin(t * 18 + a.phase)) * 1.2 : 1;
     }
   }
   updateWalkers(dt);
