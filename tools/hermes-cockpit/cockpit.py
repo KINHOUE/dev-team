@@ -765,6 +765,7 @@ def build_fast_prompt(name: str, desk: dict, hermes: Path) -> str:
         "Outil `confier_tache` (assignee, title, body) : crée une vraie tâche kanban pour un agent (noms exacts : "
         "default, architecte, dev-web, dev-mobile, qa, devops, secu, maintenance, media-lead, video, marketing, enseignant). "
         "Utilise-le dès qu'on demande de faire faire quelque chose à un agent, puis confirme en une phrase.",
+        "N'écris jamais toi-même de ligne [action cockpit] ni d'identifiant t_… : ces lignes sont ajoutées par le système quand une vraie action est exécutée. Si tu n'as pas appelé d'outil, ne prétends pas avoir créé de tâche.",
     ]
     team = _snap.get("team")
     if team:
@@ -982,6 +983,21 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
             messages.append({"role": "tool", "tool_call_id": call.get("id"), "name": str(name or ""), "content": tool_content})
     if not reply:
         reply = "C'est fait." if actions else "(pas de réponse)"
+    if reply:
+        # garde-fou : le modèle ne doit pas fabriquer de fausses lignes d'action / faux identifiants
+        cleaned = []
+        for ln in reply.splitlines():
+            if re.match(r"^\s*\[action", ln):
+                continue
+            ids = re.findall(r"\bt_[0-9a-f]{8}\b", ln)
+            if ids and not any(a.get("id") in ids for a in actions):
+                continue
+            cleaned.append(ln)
+        cleaned_txt = "\n".join(cleaned).strip()
+        if cleaned_txt:
+            reply = cleaned_txt
+        elif not actions:
+            reply = "Aucune action réelle n'a été exécutée."
     entries = [{"role": "user", "content": message}]
     for act in actions:
         if act.get("type") == "message":
