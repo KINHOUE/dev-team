@@ -764,7 +764,9 @@ def build_fast_prompt(name: str, desk: dict, hermes: Path) -> str:
         "Réponds en français, direct, 1 à 2 phrases courtes sauf demande contraire.",
         "Outil `confier_tache` (assignee, title, body) : crée une vraie tâche kanban pour un agent (noms exacts : "
         "default, architecte, dev-web, dev-mobile, qa, devops, secu, maintenance, media-lead, video, marketing, enseignant). "
-        "Utilise-le dès qu'on demande de faire faire quelque chose à un agent, puis confirme en une phrase.",
+        "Dès qu'on demande de faire faire quelque chose à un agent (vérifier, corriger, créer, tester, chercher, auditer…), "
+        "appelle TOUJOURS `confier_tache` : c'est ce qui réveille réellement l'agent (son écran s'allume et il travaille). "
+        "N'utilise `envoyer_message` que pour une simple question d'information sans travail réel : un message direct ne crée aucune tâche et ne réveille pas l'agent.",
         "N'écris jamais toi-même de ligne [action cockpit] ni d'identifiant t_… : ces lignes sont ajoutées par le système quand une vraie action est exécutée. Si tu n'as pas appelé d'outil, ne prétends pas avoir créé de tâche.",
     ]
     team = _snap.get("team")
@@ -784,8 +786,9 @@ TASK_TOOL = [{
     "function": {
         "name": "confier_tache",
         "description": (
-            "Crée une vraie tâche dans le board kanban Hermes et l'assigne à un agent de l'équipe. "
-            "L'agent la prend au prochain passage du dispatcher (≤ 60 s) et la mène réellement à bien."
+            "Crée une vraie tâche dans le board kanban Hermes et l'assigne à un agent de l'équipe : "
+            "l'agent se réveille, travaille réellement et son écran s'allume sur le chantier. "
+            "À utiliser par défaut dès qu'on demande à un agent de faire quelque chose (vérifier, créer, corriger, tester, chercher…)."
         ),
         "parameters": {
             "type": "object",
@@ -856,8 +859,8 @@ AGENT_MESSAGE_TOOL = {
     "function": {
         "name": "envoyer_message",
         "description": (
-            "Envoie un message direct (dialogue rapide) à un autre agent de l'équipe et renvoie sa réponse. "
-            "Sert à demander une précision ou donner une consigne courte sans créer de tâche."
+            "Message direct (dialogue rapide) à un autre agent : il répond par chat mais NE fait AUCUN travail réel "
+            "et ne crée aucune tâche (son écran reste au repos). Pour confier un vrai travail, utiliser confier_tache."
         ),
         "parameters": {
             "type": "object",
@@ -894,6 +897,17 @@ def agent_message(hermes: Path, sender: str, target: str, message: str) -> tuple
     append_chat_history(hermes, sender, [{"role": "action",
                                           "content": f"Message envoyé à {target} : {message} — réponse : {reply}"}])
     return 200, {"ok": True, "reply": reply, "elapsed": res.get("elapsed"), "from": sender, "to": target}
+
+
+_ACTION_HINT = re.compile(
+    r"\b(v[ée]rifi\w*|demande\w*|dis\b|dit\b|donne\w*|fais\w*|fait\w*|cr[ée]\w*|corrige\w*|teste\w*|cherche\w*|"
+    r"trouve\w*|audit\w*|envoie\w*|lance\w*|relance\w*|pr[ée]pare\w*|r[ée]sume\w*|rappelle\w*|ajoute\w*|supprime\w*|"
+    r"migre\w*|d[ée]ploie\w*|installe\w*|occupe\w*|g[èe]re\w*|assure\w*|ordre|mission|rapport|bug|erreur|explique\w*|"
+    r"check\w*|verifi\w*)\b", re.I)
+
+
+def _looks_like_action(text: str) -> bool:
+    return bool(_ACTION_HINT.search(text or ""))
 
 
 def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
@@ -936,7 +950,8 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     reply = ""
     allow_tools = bool(payload.get("tools", True))
     tool_list = (TASK_TOOL + [AGENT_MESSAGE_TOOL]) if allow_tools else []
-    for _round in range(3):
+    nudged = False
+    for _round in range(4):
         req_payload = {"model": model, "messages": messages, "max_tokens": 220, "temperature": 0.4}
         if tool_list:
             req_payload["tools"] = tool_list
@@ -950,6 +965,16 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
         calls = msg.get("tool_calls") or []
         if not calls:
             reply = (msg.get("content") or "").strip()
+            # relance unique : demande d'action mais le modèle a répondu en texte sans appeler d'outil
+            if (not actions) and (not nudged) and allow_tools and _looks_like_action(message):
+                nudged = True
+                messages.append({
+                    "role": "system",
+                    "content": "ACTION REQUISE : cette demande attend un vrai travail d'agent. "
+                               "Appelle maintenant l'outil confier_tache (ou envoyer_message si c'est juste une question) ; ne réponds pas en texte seul.",
+                })
+                reply = ""
+                continue
             break
         messages.append({"role": "assistant", "content": msg.get("content") or "", "tool_calls": calls})
         for call in calls:
@@ -981,6 +1006,16 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
             else:
                 tool_content = json.dumps({"ok": False, "error": f"outil inconnu : {name}"}, ensure_ascii=False)
             messages.append({"role": "tool", "tool_call_id": call.get("id"), "name": str(name or ""), "content": tool_content})
+        # relance si le modèle s'est contenté d'un message direct pour une vraie demande de travail
+        if (actions and all(a.get("type") == "message" for a in actions) and not nudged
+                and allow_tools and _looks_like_action(message)):
+            nudged = True
+            messages.append({
+                "role": "system",
+                "content": "Un message direct n'accomplit aucun travail réel (l'écran de l'agent reste au repos). "
+                           "Crée maintenant une vraie tâche avec confier_tache pour cette demande.",
+            })
+            reply = ""
     if not reply:
         reply = "C'est fait." if actions else "(pas de réponse)"
     if reply:
