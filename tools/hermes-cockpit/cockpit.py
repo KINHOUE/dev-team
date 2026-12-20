@@ -39,11 +39,24 @@ PORT = 8765
 # --------------------------------------------------------------------------- utils
 
 def hermes_home() -> Path:
+    """Racine Hermes. HERMES_HOME peut désigner un profil (…/profiles/<nom>) : on remonte à la racine."""
+    cands: list[Path] = []
+    env_db = os.environ.get("HERMES_KANBAN_DB")
+    if env_db:
+        cands.append(Path(env_db).parent)
     env = os.environ.get("HERMES_HOME")
-    if env and Path(env).exists():
-        return Path(env)
-    for cand in [Path.home() / ".hermes", Path(os.environ.get("LOCALAPPDATA", "")) / "hermes"]:
-        if cand.exists():
+    if env:
+        p = Path(env)
+        if p.parent.name == "profiles":
+            p = p.parent.parent
+        cands.append(p)
+    cands.append(Path(os.environ.get("LOCALAPPDATA", "")) / "hermes")
+    cands.append(Path.home() / ".hermes")
+    for cand in cands:
+        if cand.is_dir() and ((cand / "kanban.db").exists() or (cand / "gateway.pid").exists()):
+            return cand
+    for cand in cands:
+        if cand.is_dir():
             return cand
     return Path.home() / ".hermes"
 
@@ -477,6 +490,17 @@ def collect(hermes: Path | None = None) -> dict:
                 "text": f"dépend de « {short(parent.get('title', ''), 80)} »",
             }
         )
+    for m in load_direct_messages(hermes):
+        comms.append(
+            {
+                "ts": float(m.get("ts") or 0),
+                "kind": "direct",
+                "from": m.get("from") or "?",
+                "to": m.get("to"),
+                "task": None,
+                "text": short(m.get("text")),
+            }
+        )
     comms.sort(key=lambda c: -c["ts"])
     comms = comms[:90]
 
@@ -617,7 +641,10 @@ def create_task(hermes: Path, payload: dict) -> tuple[int, dict]:
     if not exe:
         return 500, {"ok": False, "error": "commande hermes introuvable"}
 
-    cmd = [exe, "kanban", "create", "--assignee", assignee, "--created-by", "chantier", "--json"]
+    creator = str(payload.get("created_by") or "").strip()
+    if creator not in valid_assignees(hermes):
+        creator = "chantier"
+    cmd = [exe, "kanban", "create", "--assignee", assignee, "--created-by", creator, "--json"]
     if body:
         cmd += ["--body", body]
     cmd.append(title)
@@ -874,6 +901,43 @@ AGENT_MESSAGE_TOOL = {
 }
 
 
+def _direct_store_path(hermes: Path) -> Path:
+    return hermes / "chantier_direct.json"
+
+
+def load_direct_messages(hermes: Path) -> list[dict]:
+    """Messages directs échangés entre agents (journal du chantier)."""
+    with _chat_store_lock:
+        try:
+            data = json.loads(_direct_store_path(hermes).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = []
+        return list(data) if isinstance(data, list) else []
+
+
+def append_direct_messages(hermes: Path, entries: list[dict]) -> None:
+    if not entries:
+        return
+    with _chat_store_lock:
+        path = _direct_store_path(hermes)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, list):
+                data = []
+        except (OSError, ValueError):
+            data = []
+        now = round(time.time(), 1)
+        for e in entries:
+            item = dict(e)
+            item.setdefault("ts", now)
+            data.append(item)
+        data = data[-300:]
+        try:
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        except OSError:
+            pass
+
+
 def agent_message(hermes: Path, sender: str, target: str, message: str) -> tuple[int, dict]:
     """Message direct d'un agent à un autre : le destinataire répond via le chat rapide (sans outils)."""
     sender = str(sender or "").strip()
@@ -896,6 +960,11 @@ def agent_message(hermes: Path, sender: str, target: str, message: str) -> tuple
     reply = res.get("reply", "")
     append_chat_history(hermes, sender, [{"role": "action",
                                           "content": f"Message envoyé à {target} : {message} — réponse : {reply}"}])
+    t_now = round(time.time(), 1)
+    append_direct_messages(hermes, [
+        {"ts": t_now, "from": sender, "to": target, "text": message},
+        {"ts": t_now + 0.1, "from": target, "to": sender, "text": reply},
+    ])
     return 200, {"ok": True, "reply": reply, "elapsed": res.get("elapsed"), "from": sender, "to": target}
 
 
@@ -985,7 +1054,8 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
             except ValueError:
                 args = {}
             if name == "confier_tache":
-                c, res = create_task(hermes, {"assignee": args.get("assignee"), "title": args.get("title"), "body": args.get("body") or ""})
+                c, res = create_task(hermes, {"assignee": args.get("assignee"), "title": args.get("title"),
+                                              "body": args.get("body") or "", "created_by": assignee})
                 if c == 201 and res.get("ok"):
                     t = res["task"]
                     actions.append({"type": "task", "assignee": t.get("assignee"), "id": t.get("id"),
@@ -1274,8 +1344,23 @@ class Handler(BaseHTTPRequestHandler):
             msgs = []
             for m in hist:
                 role = m.get("role")
-                who = {"user": "me", "assistant": "agent", "action": "action"}.get(role, "agent")
-                msgs.append({"who": who, "text": m.get("content", ""), "ts": m.get("ts")})
+                text = str(m.get("content") or "")
+                ts = m.get("ts")
+                if role == "user":
+                    mm = re.match(r"^\[Message direct de ([^\]]+)\]\s*(.*)$", text, re.S)
+                    if mm:
+                        msgs.append({"who": "from", "from": mm.group(1), "text": mm.group(2), "ts": ts})
+                    else:
+                        msgs.append({"who": "me", "text": text, "ts": ts})
+                elif role == "action":
+                    mm = re.match(r"^Message envoyé à (.+?) : (.*?) — réponse : (.*)$", text, re.S)
+                    if mm:
+                        msgs.append({"who": "to", "from": agent, "to": mm.group(1), "text": mm.group(2), "ts": ts})
+                        msgs.append({"who": "from", "from": mm.group(1), "text": mm.group(3), "ts": ts})
+                    else:
+                        msgs.append({"who": "action", "text": text, "ts": ts})
+                else:
+                    msgs.append({"who": "agent", "text": text, "ts": ts})
             self._send(200, json.dumps({"ok": True, "agent": agent, "messages": msgs}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif parsed.path == "/api/vault/search":
             q = qs.get("q", [""])[0]

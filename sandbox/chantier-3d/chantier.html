@@ -85,6 +85,9 @@
   .bub.agent { align-self: flex-start; background: rgba(255,255,255,.07); border: 1px solid rgba(255,255,255,.12); }
   .bub.pending { color: #94a3b8; font-style: italic; }
   .bub.action { align-self: stretch; background: rgba(250,204,21,.12); border: 1px solid rgba(250,204,21,.45); color: #fde68a; font-size: 11.5px; }
+  .bub.from { align-self: flex-start; background: rgba(250,204,21,.10); border: 1px solid rgba(250,204,21,.4); color: #fde68a; font-size: 11.5px; }
+  .bub.to { align-self: flex-end; background: rgba(250,204,21,.16); border: 1px dashed rgba(250,204,21,.55); color: #fde68a; font-size: 11.5px; }
+  .bub .who { font-weight: 700; margin-right: 4px; }
   .chat-mode { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #94a3b8; margin: 2px 0 4px; cursor: pointer; }
   .chat-mode input { width: 13px; height: 13px; flex: none; accent-color: #38bdf8; padding: 0; }
   /* échanges récents */
@@ -1063,6 +1066,7 @@ async function poll() {
   refreshAgents();
   renderComms(data);
   detectTransfers(data);
+  if (openName && !chatBusy[openName]) loadHistory(openName); // le fil de l'agent ouvert se met à jour
 }
 setInterval(poll, 5000);
 
@@ -1125,11 +1129,14 @@ async function loadHistory(name) {
     const r = await fetch(COCKPIT.replace('/api/data', '/api/chat/history?agent=' + encodeURIComponent(name)));
     const res = await r.json();
     if (!res.ok || !Array.isArray(res.messages) || chatBusy[name]) return;
-    chats[name] = res.messages.map((m) => ({
-      who: m.who === 'me' ? 'me' : m.who === 'action' ? 'action' : 'agent',
-      text: m.text || '',
+    const next = res.messages.map((m) => ({
+      who: ['me', 'action', 'from', 'to'].includes(m.who) ? m.who : 'agent',
+      text: m.text || '', from: m.from || '', to: m.to || '',
     }));
-    if (openName === name) renderChat(name);
+    if (JSON.stringify(next) !== JSON.stringify(chats[name] || [])) {
+      chats[name] = next;
+      if (openName === name) renderChat(name);
+    }
   } catch (e) { /* hors ligne : on garde l'existant */ }
 }
 function renderChat(name) {
@@ -1140,7 +1147,11 @@ function renderChat(name) {
     log.innerHTML = '<div class="empty">Aucun message. Écris-lui : réponse en ~2 s ; l\'historique est conservé et rechargé à chaque ouverture.</div>';
     return;
   }
-  log.innerHTML = list.map((m) => `<div class="bub ${m.who}${m.pending ? ' pending' : ''}">${esc(m.text)}</div>`).join('');
+  log.innerHTML = list.map((m) => {
+    if (m.who === 'from') return `<div class="bub from"><span class="who">${esc(m.from || 'agent')} →</span> ${esc(m.text)}</div>`;
+    if (m.who === 'to') return `<div class="bub to"><span class="who">→ ${esc(m.to || 'agent')}</span> ${esc(m.text)}</div>`;
+    return `<div class="bub ${m.who}${m.pending ? ' pending' : ''}">${esc(m.text)}</div>`;
+  }).join('');
   log.scrollTop = log.scrollHeight;
 }
 document.getElementById('chatForm').addEventListener('submit', async (e) => {
@@ -1247,7 +1258,7 @@ document.getElementById('taskForm').addEventListener('submit', async (e) => {
 });
 
 /* échanges récents (commentaires, tâches, livraisons, échecs, liens) */
-const KIND_LABEL = { comment: 'msg', task: 'tâche', done: 'livré', error: 'échec', link: 'lien' };
+const KIND_LABEL = { comment: 'msg', task: 'tâche', done: 'livré', error: 'échec', link: 'lien', direct: 'direct' };
 function renderComms(data) {
   const body = document.getElementById('commsBody');
   const list = (data.comms || []).slice(0, 5);
@@ -1279,7 +1290,7 @@ function detectTransfers(data) {
   }
   commsPrimed = true;
   for (const c of fresh.slice(-3)) {
-    if (!['task', 'done', 'comment', 'link'].includes(c.kind)) continue;
+    if (!['task', 'done', 'comment', 'link', 'direct'].includes(c.kind)) continue;
     const from = c.from;
     let to = c.to;
     if (!to || !byName[to]) to = 'default';

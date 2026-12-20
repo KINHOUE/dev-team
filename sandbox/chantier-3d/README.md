@@ -66,7 +66,10 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
     commente une tâche ou en livre une (statut `done`), le **créateur** est réveillé — notification ajoutée
     à son historique + réaction automatique (chat rapide avec outils : il peut répondre, confier une tâche
     ou envoyer un message). Garde-fous : 4 réactions max par tâche, 12 par minute.
-  - **Messagerie directe agent → agent** : outil `envoyer_message(to, message)` dans le chat rapide,
+  - **Messagerie directe agent → agent** : outil `envoyer_message(to, message)` dans le chat rapide ;
+    l'échange s'affiche en bulles balisées dans la fiche de l'émetteur (`→ agent : …` puis `agent → : réponse`)
+    et de façon symétrique chez le destinataire (`agent → …`), et rejoint la carte « Échanges récents » ;
+    le fil de l'agent ouvert se rafraîchit tout seul (poll 5 s).
     `POST /api/agent-message {from, to, message}` ; le destinataire répond en ~2 s (sans outils, pour
     éviter les boucles) ; message + réponse journalisés dans les historiques des deux agents.
 - **Agents mobiles avec brouette** : chaque nouvel échange du board (`tâche`, `livré`, `msg`, `lien`)
@@ -77,7 +80,8 @@ en 3D dans le navigateur (Three.js), avec les **données réelles du cockpit**.
   chef de projet. Confier une tâche depuis la fiche déclenche aussi chef de projet → agent.
   Le poste (bureau, écran, chaise, anneau d'état) reste fixe ; seul l'agent (et son étiquette) se déplace.
   Files d'attente par agent ; dépôts plafonnés à 28 tas sur le chantier.
-- **Échanges récents** : carte en haut à gauche (commentaires, tâches, livraisons, échecs, liens du board),
+- **Échanges récents** : carte en haut à gauche (commentaires, tâches, livraisons, échecs, liens du board,
+  **messages directs entre agents** — type `DIRECT`, journalisés dans `<hermes_home>/chantier_direct.json`),
   rafraîchie avec les mêmes données.
 - **Vue première personne** : bouton « J'entre » → spawn dans le bâtiment DEV ;
   ZQSD / flèches pour marcher, souris pour regarder (clic pour capturer le pointeur),
