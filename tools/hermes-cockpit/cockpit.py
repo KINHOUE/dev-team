@@ -580,6 +580,60 @@ def vault_search(hermes: Path, query: str) -> list[dict]:
     return hits
 
 
+def vault_graph(hermes: Path) -> dict:
+    """Graphe du coffre : notes = neurones, wikilinks [[...]] / liens .md = connexions."""
+    v = vault_path(hermes)
+    if not v:
+        return {"ok": False, "error": "coffre introuvable", "nodes": [], "links": []}
+    notes = {}
+    for item in vault_list(hermes):
+        rel = item["path"]
+        try:
+            notes[rel] = (v / rel).read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+
+    def stem_of(rel: str) -> str:
+        stem = rel.rsplit("/", 1)[-1]
+        return stem[:-3] if stem.lower().endswith(".md") else stem
+
+    by_stem = {stem_of(rel).lower(): rel for rel in notes}
+    wiki = re.compile(r"\[\[([^\]|#]+)(?:[#|][^\]]*)?\]\]")
+    md = re.compile(r"\]\(([^)#]+?\.md)(?:[)#][^)]*)?\)")
+    links, seen = [], set()
+    for rel, text in notes.items():
+        targets = []
+        for m in wiki.finditer(text):
+            t = m.group(1).strip()
+            tgt = by_stem.get(t.lower()) or by_stem.get(t.lower()[:-3]) if t.lower().endswith(".md") else by_stem.get(t.lower())
+            if tgt:
+                targets.append(tgt)
+        for m in md.finditer(text):
+            t = m.group(1).strip()
+            tgt = by_stem.get(stem_of(t).lower())
+            if tgt:
+                targets.append(tgt)
+        for tgt in targets:
+            if tgt == rel:
+                continue
+            key = tuple(sorted((rel, tgt)))
+            if key in seen:
+                continue
+            seen.add(key)
+            links.append({"source": rel, "target": tgt})
+
+    deg = {}
+    for l in links:
+        deg[l["source"]] = deg.get(l["source"], 0) + 1
+        deg[l["target"]] = deg.get(l["target"], 0) + 1
+    nodes = []
+    for rel, text in notes.items():
+        head = next((ln.lstrip("# ").strip() for ln in text.splitlines() if ln.startswith("# ")), stem_of(rel))
+        nodes.append({"id": rel, "label": stem_of(rel), "title": head, "words": len(text.split()),
+                      "degree": deg.get(rel, 0)})
+    return {"ok": True, "path": str(v), "nodes": nodes, "links": links}
+
+
 def vault_read(hermes: Path, rel: str) -> str:
     v = vault_path(hermes)
     if not v:
@@ -1362,6 +1416,14 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     msgs.append({"who": "agent", "text": text, "ts": ts})
             self._send(200, json.dumps({"ok": True, "agent": agent, "messages": msgs}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+        elif parsed.path in ("/graphe", "/graph", "/neurones"):
+            target = HERE / "graphe.html"
+            if target.exists():
+                self._send(200, target.read_bytes(), "text/html; charset=utf-8")
+            else:
+                self._send(404, b"graphe.html introuvable", "text/plain")
+        elif parsed.path == "/api/vault/graph":
+            self._send(200, json.dumps(vault_graph(self.hermes), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif parsed.path == "/api/vault/search":
             q = qs.get("q", [""])[0]
             self._send(200, json.dumps(vault_search(self.hermes, q)).encode(), "application/json; charset=utf-8")

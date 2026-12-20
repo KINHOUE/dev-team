@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Graphe Obsidian — neurones</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07080f; color: #e5e7eb;
+    font-family: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  .hud { position: fixed; z-index: 5; }
+  .top { left: 18px; top: 16px; display: flex; flex-direction: column; gap: 8px; }
+  .top h1 { margin: 0; font-size: 16px; font-weight: 650; letter-spacing: .01em; }
+  .top .sub { font-size: 12px; color: #94a3b8; }
+  .bar { display: flex; gap: 8px; align-items: center; }
+  input[type=search] { width: 220px; padding: 7px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.14);
+    background: rgba(15,17,28,.8); color: #e5e7eb; font-size: 13px; outline: none; }
+  input[type=search]:focus { border-color: rgba(139,124,246,.7); }
+  button { padding: 7px 11px; border-radius: 9px; border: 1px solid rgba(255,255,255,.14);
+    background: rgba(15,17,28,.8); color: #cbd5e1; font-size: 12.5px; cursor: pointer; }
+  button:hover { border-color: rgba(139,124,246,.7); color: #fff; }
+  .hint { left: 18px; bottom: 14px; font-size: 11.5px; color: #64748b; }
+  .panel { position: fixed; right: 16px; top: 16px; bottom: 16px; width: min(420px, 40vw); z-index: 6;
+    background: rgba(12,14,24,.94); border: 1px solid rgba(255,255,255,.12); border-radius: 14px;
+    display: none; flex-direction: column; overflow: hidden; backdrop-filter: blur(8px); }
+  .panel.open { display: flex; }
+  .panel header { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px;
+    border-bottom: 1px solid rgba(255,255,255,.08); }
+  .panel header b { font-size: 14px; }
+  .panel header small { color: #94a3b8; font-size: 11.5px; display: block; margin-top: 2px; }
+  .panel .body { padding: 12px 14px 18px; overflow: auto; font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+  .panel .body h1, .panel .body h2, .panel .body h3 { font-size: 14px; margin: 12px 0 6px; color: #f4f4f5; }
+  .panel .body .wl { color: #a5b4fc; border-bottom: 1px dotted rgba(165,180,252,.6); cursor: pointer; }
+  .panel .body .wl:hover { color: #fff; background: rgba(139,124,246,.25); }
+  .panel .close { background: none; border: none; color: #94a3b8; font-size: 18px; padding: 0 4px; }
+  .badge { display: inline-block; font-size: 10.5px; padding: 1px 6px; border-radius: 6px;
+    background: rgba(139,124,246,.2); border: 1px solid rgba(139,124,246,.45); color: #c7d2fe; margin-left: 6px; vertical-align: middle; }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div class="hud top">
+  <h1>Graphe Obsidian <span class="badge" id="vaultName">coffre</span></h1>
+  <div class="sub" id="stats">chargement…</div>
+  <div class="bar">
+    <input type="search" id="q" placeholder="Chercher un neurone…" autocomplete="off" />
+    <button id="reheat">Relancer</button>
+    <button id="center">Recentrer</button>
+  </div>
+</div>
+<div class="hud hint">Clique un neurone pour lire la note · molette = zoom · glisser le fond = déplacer · glisser un neurone = fixer</div>
+
+<aside class="panel" id="panel">
+  <header>
+    <div><b id="pTitle">—</b><small id="pSub"></small></div>
+    <button class="close" id="pClose" title="Fermer">✕</button>
+  </header>
+  <div class="body" id="pBody"></div>
+</aside>
+
+<script>
+(() => {
+  const cv = document.getElementById('cv');
+  const ctx = cv.getContext('2d');
+  let W = 0, H = 0, DPR = Math.min(2, window.devicePixelRatio || 1);
+  function resize() {
+    W = cv.clientWidth; H = cv.clientHeight;
+    cv.width = W * DPR; cv.height = H * DPR;
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  }
+  addEventListener('resize', resize); resize();
+
+  // --- état du graphe ---
+  let nodes = [], links = [], adj = new Map(), byId = new Map();
+  let alpha = 1, hover = null, selected = null, query = '';
+  let view = { x: 0, y: 0, k: 1 };
+  let drag = null; // {node, dx, dy} ou {pan:true, x, y}
+
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function applyData(data) {
+    const ns = (data.nodes || []).slice();
+    nodes = ns.map((n, i) => {
+      const a = (i / Math.max(1, ns.length)) * Math.PI * 2;
+      const r = 140 + (i % 3) * 40;
+      return { ...n, x: Math.cos(a) * r + (Math.random() - .5) * 30, y: Math.sin(a) * r + (Math.random() - .5) * 30,
+        vx: 0, vy: 0, fixed: false, r: 7 + Math.min(14, (n.degree || 0) * 2.6) };
+    });
+    byId = new Map(nodes.map((n) => [n.id, n]));
+    adj = new Map(nodes.map((n) => [n.id, new Set()]));
+    links = (data.links || []).filter((l) => byId.has(l.source) && byId.has(l.target));
+    for (const l of links) { adj.get(l.source).add(l.target); adj.get(l.target).add(l.source); }
+    document.getElementById('vaultName').textContent = (data.path || '').split(/[\\/]/).pop() || 'coffre';
+    document.getElementById('stats').textContent = `${nodes.length} neurone${nodes.length > 1 ? 's' : ''} · ${links.length} connexion${links.length > 1 ? 's' : ''}`;
+    alpha = 1;
+  }
+
+  // --- physique (ressorts + répulsion + gravité douce) ---
+  function step() {
+    const n = nodes.length;
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i];
+      for (let j = i + 1; j < n; j++) {
+        const b = nodes[j];
+        let dx = b.x - a.x, dy = b.y - a.y;
+        let d2 = dx * dx + dy * dy;
+        if (d2 < 1) { dx = Math.random() - .5; dy = Math.random() - .5; d2 = 1; }
+        const d = Math.sqrt(d2);
+        const rep = 5200 / d2;
+        const fx = (dx / d) * rep, fy = (dy / d) * rep;
+        a.vx -= fx; a.vy -= fy; b.vx += fx; b.vy += fy;
+      }
+    }
+    for (const l of links) {
+      const a = byId.get(l.source), b = byId.get(l.target);
+      if (!a || !b) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d = Math.max(1, Math.hypot(dx, dy));
+      const rest = 120, k = 0.02 * (d - rest);
+      const fx = (dx / d) * k, fy = (dy / d) * k;
+      a.vx += fx; a.vy += fy; b.vx -= fx; b.vy -= fy;
+    }
+    for (const p of nodes) {
+      p.vx += (-p.x) * 0.006; p.vy += (-p.y) * 0.006;   // gravité vers le centre
+      p.vx *= 0.86; p.vy *= 0.86;
+      if (!p.fixed) { p.x += p.vx * alpha; p.y += p.vy * alpha; }
+    }
+    alpha = Math.max(0.03, alpha * 0.992);
+  }
+
+  // --- rendu ---
+  const toScreen = (p) => ({ x: (p.x * view.k + view.x) + W / 2, y: (p.y * view.k + view.y) + H / 2 });
+  const toWorld = (sx, sy) => ({ x: (sx - W / 2 - view.x) / view.k, y: (sy - H / 2 - view.y) / view.k });
+
+  function matches(p) {
+    if (!query) return true;
+    return (p.label || '').toLowerCase().includes(query) || (p.id || '').toLowerCase().includes(query);
+  }
+  function focusSet() {
+    if (hover) { const s = new Set([hover.id, ...adj.get(hover.id)]); return s; }
+    if (selected) { const s = new Set([selected.id, ...adj.get(selected.id)]); return s; }
+    return null;
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    // fond : grille douce
+    ctx.fillStyle = '#07080f'; ctx.fillRect(0, 0, W, H);
+    const focus = focusSet();
+    // arêtes
+    for (const l of links) {
+      const a = byId.get(l.source), b = byId.get(l.target);
+      const A = toScreen(a), B = toScreen(b);
+      const lit = focus ? (focus.has(l.source) && focus.has(l.target)) : false;
+      const dim = (focus && !lit) || (query && !matches(a) && !matches(b));
+      ctx.strokeStyle = lit ? 'rgba(165,180,252,.95)' : dim ? 'rgba(124,108,240,.10)' : 'rgba(124,108,240,.45)';
+      ctx.lineWidth = lit ? 4 : 2.4;
+      ctx.beginPath(); ctx.moveTo(A.x, A.y); ctx.lineTo(B.x, B.y); ctx.stroke();
+    }
+    // nœuds
+    for (const p of nodes) {
+      const s = toScreen(p);
+      const rad = p.r * view.k;
+      const isSel = selected && selected.id === p.id;
+      const isHov = hover && hover.id === p.id;
+      const dim = (focus && !focus.has(p.id)) || (query && !matches(p));
+      ctx.beginPath(); ctx.arc(s.x, s.y, isSel || isHov ? rad * 1.45 : rad, 0, Math.PI * 2);
+      if (isSel) { ctx.fillStyle = '#fde68a'; ctx.shadowColor = 'rgba(253,230,138,.8)'; ctx.shadowBlur = 22; }
+      else if (isHov) { ctx.fillStyle = '#c7d2fe'; ctx.shadowColor = 'rgba(139,124,246,.9)'; ctx.shadowBlur = 20; }
+      else { ctx.fillStyle = dim ? 'rgba(139,124,246,.25)' : '#8b7cf6'; ctx.shadowColor = 'rgba(139,124,246,.55)'; ctx.shadowBlur = dim ? 0 : 12; }
+      ctx.fill(); ctx.shadowBlur = 0;
+      ctx.strokeStyle = 'rgba(10,12,22,.9)'; ctx.lineWidth = 1.5; ctx.stroke();
+      // étiquette
+      const label = p.label || p.id;
+      ctx.font = `${isSel || isHov ? '650' : '500'} ${Math.max(11, Math.min(15, 13 * view.k))}px ui-sans-serif, system-ui, "Segoe UI", sans-serif`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      const tw = ctx.measureText(label).width;
+      const ly = s.y + rad * (isSel || isHov ? 1.45 : 1) + 13;
+      if (!dim) { ctx.fillStyle = 'rgba(7,8,15,.72)'; ctx.fillRect(s.x - tw / 2 - 4, ly - 8, tw + 8, 16); }
+      ctx.fillStyle = isSel ? '#fde68a' : dim ? 'rgba(148,163,184,.45)' : '#e2e8f0';
+      ctx.fillText(label, s.x, ly);
+    }
+  }
+
+  function loop() {
+    if (alpha > 0.031) step();
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // --- interactions ---
+  function pick(mx, my) {
+    let best = null, bestD = 1e9;
+    for (const p of nodes) {
+      const s = toScreen(p);
+      const d = Math.hypot(s.x - mx, s.y - my);
+      const rad = Math.max(14, p.r * view.k + 6);
+      if (d < rad && d < bestD) { best = p; bestD = d; }
+    }
+    return best;
+  }
+
+  cv.addEventListener('mousemove', (e) => {
+    const r = cv.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
+    if (drag) {
+      if (drag.pan) { view.x += mx - drag.x; view.y += my - drag.y; drag.x = mx; drag.y = my; }
+      else if (drag.node) {
+        const w = toWorld(mx, my); drag.node.x = w.x - drag.dx; drag.node.y = w.y - drag.dy;
+        drag.node.vx = drag.node.vy = 0; alpha = Math.max(alpha, 0.25);
+      }
+      return;
+    }
+    const p = pick(mx, my);
+    if (p !== hover) { hover = p; cv.style.cursor = p ? 'pointer' : 'grab'; }
+  });
+
+  cv.addEventListener('mousedown', (e) => {
+    const r = cv.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const p = pick(mx, my);
+    if (p) {
+      p.fixed = true; const w = toWorld(mx, my);
+      drag = { node: p, dx: w.x - p.x, dy: w.y - p.y, moved: false, start: [mx, my] };
+    } else { drag = { pan: true, x: mx, y: my, moved: false, start: [mx, my] }; cv.classList.add('dragging'); }
+  });
+  addEventListener('mousemove', (e) => { if (drag) { const r = cv.getBoundingClientRect(); if (Math.hypot(e.clientX - r.left - drag.start[0], e.clientY - r.top - drag.start[1]) > 4) drag.moved = true; } });
+  addEventListener('mouseup', () => {
+    if (drag && drag.node && !drag.moved) { select(drag.node); }
+    if (drag && drag.node) { drag.node.fixed = false; }
+    drag = null; cv.classList.remove('dragging');
+  });
+  cv.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = cv.getBoundingClientRect(); const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const w = toWorld(mx, my);
+    const f = Math.exp(-e.deltaY * 0.0012);
+    view.k = Math.max(0.25, Math.min(4, view.k * f));
+    view.x = mx - W / 2 - w.x * view.k; view.y = my - H / 2 - w.y * view.k;
+  }, { passive: false });
+
+  // --- panneau de lecture ---
+  function mdToHtml(text) {
+    return String(text || '').split('\n').map((ln) => {
+      let s = esc(ln);
+      s = s.replace(/\[\[([^\]|#]+)(?:[#|]([^\]]*))?\]\]/g, (m, a, b) => `<span class="wl" data-note="${a.trim()}">${esc(b || a.trim())}</span>`);
+      if (/^###\s+/.test(ln)) return '<h3>' + s.replace(/^###\s+/, '') + '</h3>';
+      if (/^##\s+/.test(ln)) return '<h2>' + s.replace(/^##\s+/, '') + '</h2>';
+      if (/^#\s+/.test(ln)) return '<h1>' + s.replace(/^#\s+/, '') + '</h1>';
+      if (/^\s*[-*]\s+/.test(ln)) return '• ' + s.replace(/^\s*[-*]\s+/, '');
+      return s;
+    }).join('\n');
+  }
+  async function select(p) {
+    selected = p;
+    const panel = document.getElementById('panel');
+    panel.classList.add('open');
+    document.getElementById('pTitle').textContent = p.label;
+    document.getElementById('pSub').textContent = `${p.title || ''} · ${p.words || 0} mots · ${p.degree || 0} lien(s)`;
+    const body = document.getElementById('pBody');
+    body.textContent = 'Chargement…';
+    try {
+      const r = await fetch('/api/vault/note?path=' + encodeURIComponent(p.id));
+      const d = await r.json();
+      body.innerHTML = mdToHtml(d.content || '');
+      body.querySelectorAll('.wl').forEach((el) => el.addEventListener('click', () => {
+        const name = el.getAttribute('data-note');
+        const tgt = nodes.find((n) => (n.label || '').toLowerCase() === name.toLowerCase() || n.id.toLowerCase() === (name + '.md').toLowerCase());
+        if (tgt) select(tgt); else body.insertAdjacentHTML('afterbegin', `<div class="badge">note « ${esc(name)} » pas encore créée</div>`);
+      }));
+    } catch (e) { body.textContent = 'Lecture impossible : ' + e; }
+  }
+  document.getElementById('pClose').addEventListener('click', () => { document.getElementById('panel').classList.remove('open'); selected = null; });
+
+  document.getElementById('q').addEventListener('input', (e) => { query = e.target.value.trim().toLowerCase(); });
+  document.getElementById('reheat').addEventListener('click', () => { alpha = 1; });
+  document.getElementById('center').addEventListener('click', () => { view = { x: 0, y: 0, k: 1 }; });
+
+  // --- démarrage ---
+  fetch('/api/vault/graph').then((r) => r.json()).then((data) => {
+    if (!data.ok) { document.getElementById('stats').textContent = 'Coffre Obsidian introuvable : ' + (data.error || ''); return; }
+    applyData(data);
+    if (!nodes.length) document.getElementById('stats').textContent = 'Coffre vide (aucune note .md)';
+  }).catch((e) => { document.getElementById('stats').textContent = 'Erreur : ' + e; });
+
+  window.__graph = { get nodes() { return nodes; }, get links() { return links; }, select: (lab) => { const t = nodes.find((n) => (n.label || '').toLowerCase() === String(lab).toLowerCase() || n.id === lab); if (t) select(t); return !!t; } };
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

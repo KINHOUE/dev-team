@@ -30,6 +30,18 @@ Double-clic possible sur `start.bat` (Windows).
 
 Rafraîchissement automatique toutes les 5 s (case à cocher), bouton *Rafraîchir*, rafraîchissement par `^R`.
 
+## Graphe Obsidian (`/graphe`)
+
+Vue « neurones » du coffre Obsidian (équivalent de la vue *Graph view* d'Obsidian, intégrée au cockpit) :
+
+- **Nœuds** = notes `.md` du coffre (rayon proportionnel au nombre de liens) ; **arêtes** = `[[wikilinks]]` et liens `*.md`.
+- **Interaction** : clic sur un neurone → panneau de lecture de la note (les `[[liens]]` du texte sont cliquables),
+  survol = voisins mis en évidence, molette = zoom, glisser le fond = déplacer, glisser un neurone = le fixer,
+  recherche pour filtrer, boutons *Relancer* (simulation) et *Recentrer*.
+- **Données** : `GET /api/vault/graph` → `{ok, path, nodes[{id,label,title,words,degree}], links[{source,target}]}`
+  (même source que la section « Mémoire Obsidian » : `OBSIDIAN_VAULT_PATH` ou `~/Documents/Obsidian Vault`).
+- Capture : `docs/graphe.png`.
+
 ## Bureau & communications (`/bureau`)
 
 Vue « open space » : **un poste par agent** (les 12 profils), regroupés par unité (Dev, Média, hors unités).
