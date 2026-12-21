@@ -1,0 +1,7 @@
+# Médias lourds : conservés sur disque, non versionnés
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.wav
+*.mp3
