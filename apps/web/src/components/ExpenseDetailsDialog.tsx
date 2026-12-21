@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Dialog } from '@dev-team/design-system';
+import { Dialog, cx } from '@dev-team/design-system';
 import type { Expense } from '../types';
 import { formatMoney, monthLabel } from '../lib/money';
 import { seriesColor } from '../lib/chartColors';
-import LineChart from './charts/LineChart';
+import CategoryIcon from './CategoryIcon';
 
 interface ExpenseDetailsDialogProps {
   expenses: Expense[];
@@ -21,17 +21,10 @@ interface CategoryGroup {
   totalCents: number;
 }
 
-/** Jour du mois (1-31) pour une date ISO ; 0 si indéchiffrable. */
-function dayOfMonth(iso: string): number {
-  const part = iso.slice(0, 10);
-  const d = new Date(`${part}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? 0 : d.getDate();
-}
-
-function daysInMonth(month: string): number {
-  const [y, m] = month.split('-').map(Number);
-  const d = new Date(Date.UTC(y || 2024, (m || 1), 0)).getUTCDate();
-  return Number.isFinite(d) && d > 0 ? d : 30;
+function expenseDate(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  return d.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 /**
@@ -77,27 +70,8 @@ export default function ExpenseDetailsDialog({
       }));
   }, [expenses]);
 
-  const days = daysInMonth(month);
-  const labels = Array.from({ length: days }, (_, i) => String(i + 1));
-
-  const series = useMemo(
-    () =>
-      groups.map((group) => ({
-        name: group.name,
-        color: group.color,
-        values: Array.from({ length: days }, (_, d) =>
-          group.expenses
-            .filter((e) => dayOfMonth(e.date) === d + 1)
-            .reduce((sum, e) => sum + e.amountCents, 0),
-        ),
-      })),
-    [groups, days],
-  );
-
-  const activeGroup = selected === null ? null : groups.find((g) => g.key === selected) ?? null;
-  const activeSeries = activeGroup ? series.find((s) => s.name === activeGroup.name) ?? null : null;
-
   const monthTotal = groups.reduce((sum, group) => sum + group.totalCents, 0);
+  const activeGroup = selected === null ? null : groups.find((g) => g.key === selected) ?? null;
 
   const summary = activeGroup
     ? `${monthLabel(month)} · ${activeGroup.expenses.length} dépense${activeGroup.expenses.length > 1 ? 's' : ''} · ${formatMoney(activeGroup.totalCents, currency)}`
@@ -111,7 +85,7 @@ export default function ExpenseDetailsDialog({
       description={summary}
       size="lg"
     >
-      {activeGroup && activeSeries ? (
+      {activeGroup ? (
         <>
           <button
             type="button"
@@ -120,46 +94,65 @@ export default function ExpenseDetailsDialog({
           >
             ‹ Toutes les catégories
           </button>
-          <LineChart
-            labels={labels}
-            series={[activeSeries]}
-            formatValue={(value) => formatMoney(value, currency)}
-            height={220}
-            ariaLabel={`Courbe quotidienne des dépenses de ${activeGroup.name}`}
-          />
-          <p className="mt-2 text-xs text-text-muted">
-            {activeGroup.expenses.length} dépense{activeGroup.expenses.length > 1 ? 's' : ''} ·{' '}
-            {formatMoney(activeGroup.totalCents, currency)} sur {monthLabel(month)}
-          </p>
+          <ul className="flex flex-col gap-2">
+            {activeGroup.expenses.map((expense) => (
+              <li
+                key={expense.id}
+                className="flex flex-col gap-1 rounded-lg border border-border bg-surface-raised px-3 py-2"
+              >
+                <div className="flex items-center justify-between gap-3">
+                  <span className="text-xs text-text-muted">{expenseDate(expense.date)}</span>
+                  <span className="text-sm font-semibold tabular-nums">
+                    −{formatMoney(expense.amountCents, currency)}
+                  </span>
+                </div>
+                <span
+                  className={cx(
+                    'text-sm',
+                    expense.note?.trim() ? 'text-text' : 'italic text-text-muted',
+                  )}
+                >
+                  {expense.note?.trim() ? expense.note : 'Aucune note'}
+                </span>
+              </li>
+            ))}
+          </ul>
         </>
       ) : groups.length === 0 ? (
         <p className="py-10 text-center text-sm text-text-muted">
           Aucune dépense enregistrée pour ce mois.
         </p>
       ) : (
-        <>
-          <LineChart
-            labels={labels}
-            series={series}
-            formatValue={(value) => formatMoney(value, currency)}
-            height={220}
-            ariaLabel={`Courbe des dépenses par catégorie sur ${monthLabel(month)}`}
-          />
-          <div className="mt-3 flex flex-wrap gap-2">
-            {groups.map((group) => (
+        <ul className="flex flex-col gap-1">
+          {groups.map((group) => (
+            <li key={group.key}>
               <button
-                key={group.key}
                 type="button"
                 onClick={() => setSelected(group.key)}
-                className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-2.5 py-1 text-xs transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                className="flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
               >
-                <span className="h-2.5 w-2.5 rounded-full" style={{ background: group.color }} />
-                <span className="font-medium text-text">{group.name}</span>
-                <span className="text-text-muted">{formatMoney(group.totalCents, currency)}</span>
+                <span
+                  className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-raised"
+                  style={{ color: group.color }}
+                >
+                  <CategoryIcon icon={group.icon} className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm">{group.name}</span>
+                  <span className="block text-xs text-text-muted">
+                    {group.expenses.length} dépense{group.expenses.length > 1 ? 's' : ''}
+                  </span>
+                </span>
+                <span className="shrink-0 text-sm font-semibold tabular-nums">
+                  {formatMoney(group.totalCents, currency)}
+                </span>
+                <span aria-hidden="true" className="shrink-0 text-text-muted">
+                  ›
+                </span>
               </button>
-            ))}
-          </div>
-        </>
+            </li>
+          ))}
+        </ul>
       )}
     </Dialog>
   );
