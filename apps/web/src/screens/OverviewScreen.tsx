@@ -133,9 +133,12 @@ export default function OverviewScreen({
     const top = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n]) => n);
     const rest = [...totals.keys()].filter((n) => !top.includes(n));
     const valuesFor = (names: string[]) =>
-      sortedMonths.map((d) =>
-        d.categories.filter((c) => names.includes(c.name)).reduce((sum, c) => sum + c.spentCents, 0),
-      );
+      sortedMonths.map((d) => {
+        const total = d.categories
+          .filter((c) => names.includes(c.name))
+          .reduce((sum, c) => sum + c.spentCents, 0);
+        return total > 0 ? total : null;
+      });
     const out = top.map((name, i) => ({ name, color: seriesColor(i), values: valuesFor([name]) }));
     if (rest.length) out.push({ name: 'Autres', color: seriesColor(out.length), values: valuesFor(rest) });
     return out;
