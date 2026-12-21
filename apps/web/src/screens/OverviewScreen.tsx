@@ -5,8 +5,7 @@ import { formatMoney, monthShortLabel } from '../lib/money';
 import { seriesColor } from '../lib/chartColors';
 import DonutChart from '../components/charts/DonutChart';
 import BarChart from '../components/charts/BarChart';
-import CategoryBars from '../components/charts/CategoryBars';
-import LineChart from '../components/charts/LineChart';
+import CategoryCurves, { type CategoryCurve } from '../components/charts/CategoryCurves';
 import CategoryIcon from '../components/CategoryIcon';
 import ExpenseDetailsDialog from '../components/ExpenseDetailsDialog';
 
@@ -102,44 +101,30 @@ export default function OverviewScreen({
     color: colorByName.get(c.name),
   }));
 
-  // Vue « Globale » : 3 derniers mois — vue « Détails » : totaux par catégorie sur 6 mois.
+  // Vue « Globale » : 3 derniers mois — vue « Détails » : une courbe par catégorie sur 6 mois.
   const globalMonths = months.slice(-3);
 
-  const categoryTotals = new Map<string, { name: string; icon: string; value: number }>();
-  for (const detail of monthsDetails) {
+  const detailMonths = [...monthsDetails].sort((a, b) => a.month.localeCompare(b.month));
+  const curvesByName = new Map<string, CategoryCurve>();
+  detailMonths.forEach((detail, monthIndex) => {
     for (const category of detail.categories) {
-      const previous = categoryTotals.get(category.name);
-      categoryTotals.set(category.name, {
-        name: category.name,
-        icon: category.icon,
-        value: (previous?.value ?? 0) + category.spentCents,
-      });
+      let curve = curvesByName.get(category.name);
+      if (!curve) {
+        curve = {
+          name: category.name,
+          icon: category.icon,
+          color: colorByName.get(category.name) ?? seriesColor(curvesByName.size),
+          values: detailMonths.map(() => 0),
+          totalCents: 0,
+        };
+        curvesByName.set(category.name, curve);
+      }
+      curve.values[monthIndex] += category.spentCents;
+      curve.totalCents += category.spentCents;
     }
-  }
-  const categoryDetail = [...categoryTotals.values()]
-    .sort((a, b) => b.value - a.value)
-    .map((item) => ({
-      ...item,
-      color: colorByName.get(item.name) ?? seriesColor(0),
-    }));
+  });
+  const categoryCurves = [...curvesByName.values()].sort((a, b) => b.totalCents - a.totalCents);
 
-  // Série mensuelle par catégorie (6 mois) pour la vue « Détails » en courbe.
-  const sortedMonths = [...monthsDetails].sort((a, b) => a.month.localeCompare(b.month));
-  const monthLabels = sortedMonths.map((d) => monthShortLabel(d.month));
-  const categorySeries = (() => {
-    const totals = new Map<string, number>();
-    for (const detail of sortedMonths)
-      for (const c of detail.categories) totals.set(c.name, (totals.get(c.name) ?? 0) + c.spentCents);
-    const top = [...totals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n]) => n);
-    const rest = [...totals.keys()].filter((n) => !top.includes(n));
-    const valuesFor = (names: string[]) =>
-      sortedMonths.map((d) =>
-        d.categories.filter((c) => names.includes(c.name)).reduce((sum, c) => sum + c.spentCents, 0),
-      );
-    const out = top.map((name, i) => ({ name, color: seriesColor(i), values: valuesFor([name]) }));
-    if (rest.length) out.push({ name: 'Autres', color: seriesColor(out.length), values: valuesFor(rest) });
-    return out;
-  })();
   const overBudget = remainingCents !== null && remainingCents < 0;
   const budgetUsedPct =
     budgetTotalCents && budgetTotalCents > 0
@@ -459,26 +444,14 @@ export default function OverviewScreen({
             }))}
             formatValue={(value) => formatMoney(value, currency)}
           />
-        ) : categorySeries.length === 0 ? (
+        ) : categoryCurves.length === 0 ? (
           <p className="text-xs text-text-muted">Aucune dépense sur les 6 derniers mois.</p>
         ) : (
-          <>
-            <LineChart
-              labels={monthLabels}
-              series={categorySeries}
-              formatValue={(value) => formatMoney(value, currency)}
-              height={220}
-              ariaLabel="Dépenses par catégorie sur les 6 derniers mois"
-            />
-            <div className="mt-3 flex flex-wrap gap-2">
-              {categorySeries.map((s) => (
-                <span key={s.name} className="inline-flex items-center gap-1.5 text-xs text-text-muted">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />
-                  {s.name}
-                </span>
-              ))}
-            </div>
-          </>
+          <CategoryCurves
+            months={detailMonths.map((detail) => detail.month)}
+            categories={categoryCurves}
+            currency={currency}
+          />
         )}
       </Card>
 
