@@ -323,7 +323,7 @@ export default function OverviewScreen({
           <button
             type="button"
             onClick={() => setDetailsOpen(true)}
-            className="rounded-md border border-border px-2.5 py-1 text-xs font-medium text-text-muted transition-colors hover:text-text"
+            className="rounded-md bg-info-soft px-2.5 py-1 text-xs font-medium text-info transition-colors hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-info"
           >
             Détails
           </button>
