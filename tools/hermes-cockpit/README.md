@@ -42,6 +42,16 @@ Vue « neurones » du coffre Obsidian (équivalent de la vue *Graph view* d'Obsi
   (même source que la section « Mémoire Obsidian » : `OBSIDIAN_VAULT_PATH` ou `~/Documents/Obsidian Vault`).
 - Capture : `docs/graphe.png`.
 
+## Fournisseur / modèles (`/config`)
+
+Bascule entre l'abonnement **Nous Portal** et le compte **DeepSeek** pour tous les profils, depuis le navigateur :
+
+- Écrit `profiles/*/config.yaml` (modèle + provider) et, en mode DeepSeek, recopie la clé racine `DEEPSEEK_API_KEY` dans chaque `.env` de profil.
+- Sauvegarde avant écriture : `backups/cockpit-switch-<provider>-<horodatage>/` (`profiles/` + `.env`).
+- `GET /api/config` → profils, jauges Nous (today/week/month + resets), modèles DeepSeek disponibles.
+- `POST /api/config/switch` `{"provider":"nous"|"deepseek"}` → `{ok, provider, profiles, warning}`.
+- Les workers **en cours** gardent leur modèle ; les nouvelles tâches prennent le changement. Pour la session principale, redémarrer le gateway.
+
 ## Bureau & communications (`/bureau`)
 
 Vue « open space » : **un poste par agent** (les 12 profils), regroupés par unité (Dev, Média, hors unités).

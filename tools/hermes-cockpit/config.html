@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Fournisseur — Cockpit Hermes</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #07080f; color: #e5e7eb; font: 14px/1.5 ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 1020px; margin: 0 auto; padding: 22px 18px 60px; }
+  h1 { font-size: 19px; margin: 0 0 4px; }
+  .sub { color: #94a3b8; font-size: 12.5px; margin-bottom: 18px; }
+  a.back { color: #a5b4fc; font-size: 12.5px; text-decoration: none; }
+  .card { background: #0e1018; border: 1px solid #1e2233; border-radius: 14px; padding: 16px 18px; margin: 14px 0; }
+  .card h2 { font-size: 14px; margin: 0 0 10px; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .card h2 span { font-size: 11.5px; color: #64748b; font-weight: 400; }
+  .opts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 760px) { .opts { grid-template-columns: 1fr; } }
+  .opt { border: 1px solid #262b3d; border-radius: 12px; padding: 14px; cursor: pointer; background: #0b0d16; }
+  .opt.sel { border-color: #8b7cf6; box-shadow: 0 0 0 1px #8b7cf6 inset; background: #100f1e; }
+  .opt b { display: block; font-size: 14.5px; }
+  .opt small { color: #94a3b8; font-size: 12px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  button { padding: 10px 16px; border-radius: 10px; border: 1px solid #8b7cf6; background: #7c5cff; color: #fff; font-size: 13.5px; font-weight: 600; cursor: pointer; }
+  button.ghost { background: transparent; color: #cbd5e1; border-color: #2a2f45; font-weight: 400; }
+  button:disabled { opacity: .5; cursor: default; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid #1a1e2b; }
+  th { color: #94a3b8; font-weight: 500; }
+  td.m { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
+  .bar { height: 8px; border-radius: 99px; background: #1a1e2b; overflow: hidden; margin-top: 4px; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #7c5cff, #a78bfa); }
+  .bar > i.red { background: linear-gradient(90deg, #dc2626, #f87171); }
+  .gauge { margin: 10px 0; }
+  .gauge .top { display: flex; justify-content: space-between; font-size: 12.5px; }
+  .msg { padding: 11px 13px; border-radius: 10px; font-size: 13px; margin: 12px 0; display: none; }
+  .msg.ok { display: block; background: #0b2a1c; border: 1px solid #166534; color: #bbf7d0; }
+  .msg.err { display: block; background: #2a0b0b; border: 1px solid #7f1d1d; color: #fecaca; }
+  .warn { font-size: 12px; color: #fcd34d; background: #241c06; border: 1px solid #57410d; padding: 10px 12px; border-radius: 10px; }
+  .muted { color: #94a3b8; font-size: 12px; }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: #c7d2fe; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="/">← Cockpit</a>
+  <h1>Fournisseur &amp; modèles</h1>
+  <div class="sub">Bascule entre l'abonnement Nous Portal et le compte DeepSeek, pour tous les profils d'agents.</div>
+
+  <div id="msg" class="msg"></div>
+
+  <div class="card">
+    <h2>Choisir le fournisseur <span>s'applique à tous les profils</span></h2>
+    <div class="opts">
+      <div class="opt" data-provider="nous">
+        <b>Nous Portal</b>
+        <small>Modèles premium (sonnet/opus/gemini/gpt) · quota journalier/hebdo · reset 22:28 et 26/12</small>
+      </div>
+      <div class="opt" data-provider="deepseek">
+        <b>DeepSeek</b>
+        <small>flash partout + pro pour l'architecte · à l'usage, sans fenêtre · 0,15 $/1 M en entrée</small>
+      </div>
+    </div>
+    <div class="row">
+      <button id="apply">Appliquer la bascule</button>
+      <button class="ghost" id="refresh">Rafraîchir</button>
+    </div>
+    <div class="warn" style="margin-top:14px">
+      La bascule écrit les profils <code>~/.hermes/profiles/*/config.yaml</code> (sauvegarde dans
+      <code>backups/cockpit-switch-…</code>). Les workers <strong>en cours</strong> terminent leur tâche avec l'ancien modèle ;
+      les nouvelles tâches prennent le changement. Pour la session principale (celle-ci), redémarre le gateway.
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>État par profil <span id="count"></span></h2>
+    <table>
+      <thead><tr><th>Profil</th><th>Fournisseur</th><th>Modèle</th></tr></thead>
+      <tbody id="profiles"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h2>Compte Nous Portal <span id="nousPlan"></span></h2>
+    <div id="nousBody"><div class="muted">chargement…</div></div>
+  </div>
+
+  <div class="card">
+    <h2>Compte DeepSeek</h2>
+    <div id="dsBody"><div class="muted">chargement…</div></div>
+  </div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+let current = null;
+
+function fmtReset(ms) {
+  if (!ms) return "—";
+  return new Date(ms).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+}
+function pct(bp) { return Math.round((bp || 0) / 10000 * 100); }
+
+function showMsg(text, ok) {
+  const m = $("#msg");
+  m.className = "msg " + (ok ? "ok" : "err");
+  m.textContent = text;
+  clearTimeout(showMsg.t);
+  showMsg.t = setTimeout(() => { m.className = "msg"; }, 12000);
+}
+
+function renderProfiles(profiles) {
+  $("#count").textContent = profiles.length + " profils";
+  $("#profiles").innerHTML = profiles.map((p) =>
+    `<tr><td>${p.name}</td><td>${p.provider || "—"}</td><td class="m">${p.model || "—"}</td></tr>`
+  ).join("");
+  const ds = profiles.filter((p) => p.provider === "deepseek").length;
+  current = ds >= profiles.length / 2 ? "deepseek" : "nous";
+  document.querySelectorAll(".opt").forEach((el) => el.classList.toggle("sel", el.dataset.provider === current));
+}
+
+function renderNous(d) {
+  const plan = $("#nousPlan");
+  if (!d || !d.ok) {
+    plan.textContent = "";
+    $("#nousBody").innerHTML = `<div class="muted">Compte Nous indisponible : ${d && d.error ? esc(d.error) : "—"}</div>`;
+    return;
+  }
+  plan.textContent = d.plan || "abonnement";
+  const gauges = d.gauges || [];
+  $("#nousBody").innerHTML = gauges.map((g) => {
+    const p = pct(g.used_bp);
+    const cls = p >= 100 ? "bar" : "bar";
+    return `<div class="gauge">
+      <div class="top"><span>${esc(g.label)}</span><span>${p}% · reset ${fmtReset(g.resets_at_ms)}</span></div>
+      <div class="${cls}"><i class="${p >= 100 ? "red" : ""}" style="width:${Math.min(100, p)}%"></i></div>
+    </div>`;
+  }).join("") + `<div class="muted" style="margin-top:8px">
+    Crédits top-up : ${d.credits != null ? "$" + Number(d.credits).toFixed(2) : "—"} ·
+    crédits abonnement : ${d.subscription_credits != null ? "$" + Number(d.subscription_credits).toFixed(2) : "—"} ·
+    « keep going on credits » : ${d.keep_going ? "activé" : "désactivé"}
+  </div>`;
+}
+
+function renderDeepSeek(d) {
+  if (!d || !d.ok) {
+    $("#dsBody").innerHTML = `<div class="muted">API DeepSeek inaccessible : ${d && d.error ? esc(d.error) : "—"}</div>`;
+    return;
+  }
+  $("#dsBody").innerHTML = `<div class="muted" style="margin-bottom:6px">Modèles disponibles : ${
+    d.models.map((m) => `<code>${esc(m)}</code>`).join(" ")
+  }</div><div class="muted">Clé DEEPSEEK_API_KEY présente : oui</div>`;
+}
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
+
+async function load() {
+  try {
+    const r = await fetch("/api/config", { cache: "no-store" });
+    const d = await r.json();
+    renderProfiles(d.profiles || []);
+    renderNous(d.nous);
+    renderDeepSeek(d.deepseek);
+  } catch (e) {
+    $("#nousBody").innerHTML = `<div class="muted">Cockpit injoignable : ${esc(e)}</div>`;
+  }
+}
+
+document.querySelectorAll(".opt").forEach((el) => el.addEventListener("click", () => {
+  document.querySelectorAll(".opt").forEach((x) => x.classList.toggle("sel", x === el));
+}));
+
+$("#apply").addEventListener("click", async () => {
+  const provider = document.querySelector(".opt.sel")?.dataset.provider;
+  if (!provider) return showMsg("Choisis d'abord un fournisseur.", false);
+  if (!confirm(`Basculer TOUS les profils sur ${provider === "deepseek" ? "DeepSeek" : "Nous Portal"} ?`)) return;
+  $("#apply").disabled = true;
+  try {
+    const r = await fetch("/api/config/switch", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ provider }),
+    });
+    const d = await r.json();
+    if (!d.ok) throw new Error(d.error || "échec");
+    showMsg(`Bascule sur ${provider} appliquée aux ${d.profiles.length} profils. Les nouvelles tâches l'utilisent.`, true);
+    await load();
+  } catch (e) {
+    showMsg("Échec : " + e.message, false);
+  } finally {
+    $("#apply").disabled = false;
+  }
+});
+
+$("#refresh").addEventListener("click", load);
+load();
+</script>
+</body>
+</html>

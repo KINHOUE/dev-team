@@ -1346,7 +1346,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         parsed = urllib.parse.urlparse(self.path)
-        if parsed.path not in ("/api/task", "/api/chat", "/api/agent-message"):
+        if parsed.path not in ("/api/task", "/api/chat", "/api/agent-message", "/api/config/switch"):
             self._send(404, b"not found", "text/plain")
             return
         try:
@@ -1364,7 +1364,10 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             self._send(400, json.dumps({"ok": False, "error": "objet JSON attendu"}).encode(), "application/json; charset=utf-8")
             return
-        if parsed.path == "/api/chat":
+        if parsed.path == "/api/config/switch":
+            result = apply_switch(str(payload.get("provider") or ""))
+            code = 200 if result.get("ok") else 400
+        elif parsed.path == "/api/chat":
             if payload.get("fast", True):
                 code, result = fast_chat(self.hermes, payload)
             else:
@@ -1422,6 +1425,14 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(200, target.read_bytes(), "text/html; charset=utf-8")
             else:
                 self._send(404, b"graphe.html introuvable", "text/plain")
+        elif parsed.path in ("/config", "/fournisseur"):
+            target = HERE / "config.html"
+            if target.exists():
+                self._send(200, target.read_bytes(), "text/html; charset=utf-8")
+            else:
+                self._send(404, b"config.html introuvable", "text/plain")
+        elif parsed.path == "/api/config":
+            self._send(200, json.dumps(config_snapshot()).encode(), "application/json; charset=utf-8")
         elif parsed.path == "/api/vault/graph":
             self._send(200, json.dumps(vault_graph(self.hermes), ensure_ascii=False).encode(), "application/json; charset=utf-8")
         elif parsed.path == "/api/vault/search":
@@ -1463,6 +1474,178 @@ def print_text(data: dict):
         print(f"  [{t['status']:<8}] {t['agent']:<12} {t['title'][:60]:<60} {hb}{' · worker vivant' if t['worker_alive'] else ''}")
     v = data["vault"]
     print(f"\nMémoire Obsidian : {v['notes']} note(s) — {v['path'] if v['found'] else 'coffre introuvable'}")
+
+
+# --------------------------------------------------------------------------- fournisseurs
+
+HERMES_HOME = hermes_home()
+PROFILES_DIR = HERMES_HOME / "profiles"
+ROOT_ENV = HERMES_HOME / ".env"
+
+NOUS_MODELS = {
+    "architecte": "anthropic/claude-opus-5.5",
+    "default": "anthropic/claude-sonnet-5.5",
+    "dev-web": "anthropic/claude-sonnet-5.5",
+    "dev-mobile": "google/gemini-4-argon",
+    "qa": "anthropic/claude-sonnet-5.5",
+    "devops": "openai/gpt-6-luna",
+    "secu": "anthropic/claude-sonnet-5.5",
+    "maintenance": "anthropic/claude-sonnet-5.5",
+    "media-lead": "anthropic/claude-sonnet-5.5",
+    "video": "google/gemini-4-argon",
+    "marketing": "openai/gpt-6-luna",
+    "enseignant": "anthropic/claude-sonnet-5.5",
+}
+
+
+def _root_deepseek_key() -> str:
+    try:
+        for line in ROOT_ENV.read_text(encoding="utf-8").splitlines():
+            if line.startswith("DEEPSEEK_API_KEY"):
+                return line.split("=", 1)[1].strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return ""
+
+
+def _profile_config(name: str) -> dict:
+    cp = PROFILES_DIR / name / "config.yaml"
+    if not cp.exists():
+        return {}
+    txt = cp.read_text(encoding="utf-8", errors="replace")
+    m = re.search(r"^\s*default:\s*(\S+)\s*$", txt, re.M)
+    p = re.search(r"^\s*provider:\s*(\S+)\s*$", txt, re.M)
+    return {"model": m.group(1) if m else None, "provider": p.group(1) if p else None}
+
+
+def _write_profile_model(name: str, model: str, provider: str) -> None:
+    d = PROFILES_DIR / name
+    d.mkdir(parents=True, exist_ok=True)
+    cp = d / "config.yaml"
+    txt = cp.read_text(encoding="utf-8") if cp.exists() else ""
+    if not txt.strip():
+        txt = f"model:\n  default: {model}\n  provider: {provider}\n_config_version: 53\n"
+    else:
+        txt, n1 = re.subn(r"^(\s*)default:\s*\S+\s*$", lambda m: f"{m.group(1)}default: {model}", txt, count=1, flags=re.M)
+        txt, n2 = re.subn(r"^(\s*)provider:\s*\S+\s*$", lambda m: f"{m.group(1)}provider: {provider}", txt, count=1, flags=re.M)
+        if n1 == 0:
+            if re.search(r"^model:\s*$", txt, re.M):
+                txt = re.sub(r"^model:\s*$", f"model:\n  default: {model}\n  provider: {provider}", txt, count=1, flags=re.M)
+            else:
+                txt = f"model:\n  default: {model}\n  provider: {provider}\n" + txt
+        elif n2 == 0:
+            if re.search(r"^model:\s*$", txt, re.M):
+                txt = re.sub(r"^model:\s*$", f"model:\n  provider: {provider}", txt, count=1, flags=re.M)
+            else:
+                txt = txt.replace("default:", f"provider: {provider}\ndefault:", 1)
+    cp.write_text(txt, encoding="utf-8", newline="\n")
+    if provider == "deepseek":
+        key = _root_deepseek_key()
+        if key:
+            envp = d / ".env"
+            lines = envp.read_text(encoding="utf-8").splitlines() if envp.exists() else []
+            out, seen = [], False
+            for ln in lines:
+                if ln.startswith("DEEPSEEK_API_KEY"):
+                    out.append("DEEPSEEK_API_KEY=" + key); seen = True
+                else:
+                    out.append(ln)
+            if not seen:
+                out.append("DEEPSEEK_API_KEY=" + key)
+            envp.write_text("\n".join(out) + "\n", encoding="utf-8", newline="\n")
+
+
+def _backup_switch(provider: str) -> Path:
+    b = HERMES_HOME / "backups" / f"cockpit-switch-{provider}-{datetime.now().strftime('%Y%m%d-%H%M%S')}"
+    b.mkdir(parents=True, exist_ok=True)
+    if PROFILES_DIR.exists():
+        shutil.copytree(PROFILES_DIR, b / "profiles", dirs_exist_ok=True)
+    if ROOT_ENV.exists():
+        shutil.copy2(ROOT_ENV, b / "env")
+    return b
+
+
+def apply_switch(provider: str) -> dict:
+    if provider not in ("nous", "deepseek"):
+        return {"ok": False, "error": "provider doit être 'nous' ou 'deepseek'"}
+    if not PROFILES_DIR.exists():
+        return {"ok": False, "error": "dossier profiles introuvable"}
+    names = sorted(p.name for p in PROFILES_DIR.iterdir() if p.is_dir() and (p / "config.yaml").exists())
+    if not names:
+        return {"ok": False, "error": "aucun profil configuré"}
+    _backup_switch(provider)
+    changes = []
+    for name in names:
+        if provider == "deepseek":
+            model = "deepseek-v4-pro" if name == "architecte" else "deepseek-flash"
+        else:
+            model = NOUS_MODELS.get(name, "anthropic/claude-sonnet-5.5")
+        _write_profile_model(name, model, provider)
+        changes.append({"name": name, "model": model, "provider": provider})
+    return {
+        "ok": True,
+        "provider": provider,
+        "profiles": changes,
+        "warning": "workers en cours : ancien modèle conservé ; redémarrer le gateway pour la session principale",
+    }
+
+
+def _nous_gauges(timeout: float = 8.0) -> dict:
+    try:
+        from concurrent.futures import ThreadPoolExecutor
+        sys.path.insert(0, str(HERMES_HOME / "hermes-agent"))
+        from hermes_cli.nous_account import get_nous_portal_account_info
+        with ThreadPoolExecutor(max_workers=1) as ex:
+            info = ex.submit(lambda: get_nous_portal_account_info(force_fresh=True)).result(timeout=timeout)
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
+
+    def g(o, *attrs):
+        for a in attrs:
+            o = getattr(o, a, None)
+            if o is None:
+                return None
+        return o
+
+    gauges = []
+    for x in (g(info, "usage_window", "gauges") or g(info, "gauges") or []):
+        gauges.append({
+            "label": getattr(x, "label", str(x)),
+            "used_bp": getattr(x, "used_bp", 0),
+            "resets_at_ms": getattr(x, "resets_at_ms", None),
+        })
+    return {
+        "ok": True,
+        "plan": g(info, "plan"),
+        "gauges": gauges,
+        "keep_going": g(info, "keep_going_on_credits"),
+        "credits": g(info, "purchased_credits_remaining"),
+        "subscription_credits": g(info, "subscription_credits_remaining"),
+        "paid_access": g(info, "paid_service_access"),
+    }
+
+
+def _deepseek_models(timeout: float = 8.0) -> dict:
+    key = _root_deepseek_key()
+    if not key:
+        return {"ok": False, "error": "clé DEEPSEEK_API_KEY absente"}
+    try:
+        req = urllib.request.Request("https://api.deepseek.com/v1/models", headers={"Authorization": "Bearer " + key})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            d = json.load(r)
+        return {"ok": True, "models": [m.get("id") for m in d.get("data", [])]}
+    except Exception as e:
+        return {"ok": False, "error": str(e)[:200]}
+
+
+def config_snapshot() -> dict:
+    profiles = []
+    if PROFILES_DIR.exists():
+        for p in sorted(PROFILES_DIR.iterdir()):
+            if p.is_dir() and (p / "config.yaml").exists():
+                c = _profile_config(p.name)
+                profiles.append({"name": p.name, "model": c.get("model"), "provider": c.get("provider")})
+    return {"ok": True, "profiles": profiles, "nous": _nous_gauges(), "deepseek": _deepseek_models()}
 
 
 # --------------------------------------------------------------------------- main
