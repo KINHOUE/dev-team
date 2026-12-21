@@ -90,7 +90,7 @@ export default function ExpenseDetailsDialog({
           <button
             type="button"
             onClick={() => setSelected(null)}
-            className="mb-2 rounded px-2 py-1 text-xs font-medium text-text-muted transition-colors hover:text-text"
+            className="mb-2 inline-flex items-center gap-1 rounded-md border border-border bg-surface px-2.5 py-1.5 text-sm font-semibold text-text transition-colors hover:border-border-strong hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             ‹ Toutes les catégories
           </button>
