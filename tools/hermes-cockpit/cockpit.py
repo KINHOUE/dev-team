@@ -25,6 +25,7 @@ import subprocess
 import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 import webbrowser
@@ -1033,6 +1034,72 @@ def _looks_like_action(text: str) -> bool:
     return bool(_ACTION_HINT.search(text or ""))
 
 
+def _profile_env_key(hermes: Path, name: str) -> str:
+    """Clé DeepSeek du profil, sinon celle de la racine."""
+    for envp in (PROFILES_DIR / name / ".env", ROOT_ENV):
+        try:
+            for line in envp.read_text(encoding="utf-8", errors="replace").splitlines():
+                if line.startswith("DEEPSEEK_API_KEY"):
+                    return line.split("=", 1)[1].strip().strip('"').strip("'")
+        except OSError:
+            pass
+    return ""
+
+
+def _root_provider() -> str:
+    try:
+        txt = ROOT_CONFIG.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "nous"
+    m = re.search(r"^\s*provider:\s*['\"]?([A-Za-z0-9_-]+)", txt, re.M)
+    return m.group(1) if m else "nous"
+
+
+def _deepseek_completion(payload: dict, api_key: str) -> tuple[int, dict]:
+    """Appel direct à l'API DeepSeek (le cockpit ne passe pas par le proxy Nous)."""
+    req = urllib.request.Request(
+        "https://api.deepseek.com/v1/chat/completions",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json", "Authorization": "Bearer " + api_key},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            return 200, json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        try:
+            return exc.code, json.loads(body)
+        except ValueError:
+            return exc.code, {"error": body[:300]}
+    except Exception as exc:  # noqa: BLE001
+        return 502, {"error": str(exc)}
+
+
+def _apply_root_provider(provider: str) -> dict:
+    """Passe aussi la config racine (profil 'default' = racine) au fournisseur choisi."""
+    if not ROOT_CONFIG.exists():
+        return {"ok": False, "error": "config racine absente"}
+    try:
+        txt = ROOT_CONFIG.read_text(encoding="utf-8")
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+    if provider == "deepseek":
+        txt, n1 = re.subn(r"^(\s*)provider:.*$", r'\1provider: "deepseek"', txt, count=1, flags=re.M)
+        txt, n2 = re.subn(r"^(\s*)base_url:.*$", r"\1base_url: https://api.deepseek.com/v1", txt, count=1, flags=re.M)
+        txt, n3 = re.subn(r"^(\s*)default:.*$", r'\1default: "deepseek-flash"', txt, count=1, flags=re.M)
+    else:
+        txt, n1 = re.subn(r"^(\s*)provider:.*$", r'\1provider: "nous"', txt, count=1, flags=re.M)
+        txt, n2 = re.subn(r"^(\s*)base_url:.*$", r"\1base_url: https://inference-api.nousresearch.com/v1", txt, count=1, flags=re.M)
+        txt, n3 = re.subn(r"^(\s*)default:.*$", r'\1default: "anthropic/claude-sonnet-5.5"', txt, count=1, flags=re.M)
+    if not (n1 and n2):
+        return {"ok": False, "error": "bloc model du config racine introuvable"}
+    try:
+        ROOT_CONFIG.write_text(txt, encoding="utf-8")
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+    return {"ok": True, "provider": provider, "default_model_set": bool(n3)}
+
+
 def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     assignee = str(payload.get("assignee") or "").strip()
     message = str(payload.get("message") or "").strip()
@@ -1043,12 +1110,23 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
         return 400, {"ok": False, "error": "message trop long (4000 caractères max)"}
     if assignee not in valid_assignees(hermes):
         return 400, {"ok": False, "error": f"agent inconnu : {assignee!r}"}
-    if not ensure_proxy():
-        return 503, {"ok": False, "error": "proxy modèle indisponible (hermes proxy start)"}
+    prof = _profile_config(assignee) or {}
+    provider = str(prof.get("provider") or _root_provider() or "nous")
+    if provider == "deepseek":
+        key = _profile_env_key(hermes, assignee) or _root_deepseek_key()
+        if not key:
+            return 503, {"ok": False, "error": "clé DEEPSEEK_API_KEY absente"}
+        model = str(prof.get("model") or ("deepseek-v4-pro" if assignee == "architecte" else "deepseek-flash"))
+        def complete(req):
+            return _deepseek_completion(req, key)
+    else:
+        if not ensure_proxy():
+            return 503, {"ok": False, "error": "proxy modèle indisponible (hermes proxy start)"}
+        model = FAST_MODEL
+        def complete(req):
+            return _proxy_completion(req)
 
     desk = desk_snapshot(hermes, assignee)
-    # modèle le plus rapide mesuré (≈1,3 s porte-à-porte) ; l'agent garde son rôle et son contexte cockpit
-    model = FAST_MODEL
     stored = [] if reset else load_chat_history(hermes, assignee)
     # budget de contexte : on remonte l'historique complet depuis la fin tant que ça tient dans ~8000 caractères
     budget = 8000
@@ -1078,7 +1156,7 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
         req_payload = {"model": model, "messages": messages, "max_tokens": 220, "temperature": 0.4}
         if tool_list:
             req_payload["tools"] = tool_list
-        code, data = _proxy_completion(req_payload)
+        code, data = complete(req_payload)
         if code != 200:
             return code, {"ok": False, "error": f"modèle indisponible : {data.get('error')}"}
         try:
@@ -1481,6 +1559,7 @@ def print_text(data: dict):
 HERMES_HOME = hermes_home()
 PROFILES_DIR = HERMES_HOME / "profiles"
 ROOT_ENV = HERMES_HOME / ".env"
+ROOT_CONFIG = HERMES_HOME / "config.yaml"
 
 NOUS_MODELS = {
     "architecte": "anthropic/claude-opus-5.5",
@@ -1562,6 +1641,8 @@ def _backup_switch(provider: str) -> Path:
         shutil.copytree(PROFILES_DIR, b / "profiles", dirs_exist_ok=True)
     if ROOT_ENV.exists():
         shutil.copy2(ROOT_ENV, b / "env")
+    if ROOT_CONFIG.exists():
+        shutil.copy2(ROOT_CONFIG, b / "config")
     return b
 
 
@@ -1582,11 +1663,16 @@ def apply_switch(provider: str) -> dict:
             model = NOUS_MODELS.get(name, "anthropic/claude-sonnet-5.5")
         _write_profile_model(name, model, provider)
         changes.append({"name": name, "model": model, "provider": provider})
+    root = _apply_root_provider(provider)
+    warnings = ["workers en cours : ancien modèle conservé ; redémarrer le gateway pour la session principale"]
+    if not root.get("ok"):
+        warnings.append("config racine non mise à jour : " + str(root.get("error")))
     return {
         "ok": True,
         "provider": provider,
         "profiles": changes,
-        "warning": "workers en cours : ancien modèle conservé ; redémarrer le gateway pour la session principale",
+        "root": root,
+        "warning": " · ".join(warnings),
     }
 
 
