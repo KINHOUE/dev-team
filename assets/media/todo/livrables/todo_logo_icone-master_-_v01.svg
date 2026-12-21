@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Mon Budget — icône">
+  <defs>
+    <linearGradient id="fond" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#4f46e5"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+  </defs>
+  <!-- fond : accent -> accentHover (tokens dark) -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="url(#fond)"/>
+  <!-- pièce (finances) : anneau centré, rayon extérieur 152, épaisseur 42 -->
+  <circle cx="256" cy="256" r="131.0" fill="none" stroke="#ffffff" stroke-width="42"/>
+  <!-- coche (tâches) : polyligne arrondie -->
+  <path d="M194 258 L236 302 L320 212" fill="none" stroke="#ffffff" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
