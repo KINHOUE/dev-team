@@ -1,10 +1,6 @@
 # polices et logos : versionnés (avec licence / droits)
-*.ttf
-*.otf
-*.woff
-*.woff2
-*.svg
-*.png
+# (les motifs *.ttf / *.svg / *.png ont été retirés le 2026-12-22 : ils
+#  empêchaient de versionner polices et logos malgré le README)
 
 # rushes, musiques, captures lourdes : sur disque uniquement
 *.mov

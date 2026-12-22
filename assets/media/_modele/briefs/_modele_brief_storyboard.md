@@ -2,6 +2,8 @@
 
 - **ID** : BS-AAAAMMJJ-<projet>-<nn>            (ex. BS-20261221-todo-01)
 - **Demandeur** : <profil Dev>                  (obligatoire)
+- **Projet** : <slug>                            (obligatoire — dossier `assets/media/<slug>/`)
+- **Origine (carte Dev)** : t_xxxxxxxx | demande utilisateur  (obligatoire)
 - **Date / Échéance / Priorité** : AAAA-MM-JJ / AAAA-MM-JJ | basse | normale | haute
 - **Livrable** : vidéo <9x16|16x9|1x1>, <durée> s, <1080x1920|1920x1080|1080x1080>, <25|30> fps (obligatoire)
 

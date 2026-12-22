@@ -1,0 +1,93 @@
+==============================================================================
+RAPPORT DE VÉRIFICATION — BM-20261222-todo-01 / livrables video (1 à 6)
+==============================================================================
+
+[1] Fichiers présents dans assets/media/todo/livrables/
+    ???  .gitkeep  (0 octets)
+    OK  todo_logo_icone-apple-180_1x1_v01.png  (5848 octets)
+    OK  todo_logo_icone-maskable-512_1x1_v01.png  (19852 octets)
+    OK  todo_logo_icone-master_-_v01.svg  (888 octets)
+    OK  todo_logo_icone-pwa-192_1x1_v01.png  (7303 octets)
+    OK  todo_logo_icone-pwa-512_1x1_v01.png  (22404 octets)
+    OK  todo_visuel_partage-og_-_v01.png  (119131 octets)
+    fichiers attendus manquants : aucun
+
+[2] Poids (seuils : SVG <= 20 Ko, icônes PNG <= 150 Ko, visuel <= 400 Ko)
+    OK  todo_logo_icone-master_-_v01.svg: 888 octets (0.9 Ko) <= 20 Ko
+    OK  todo_logo_icone-pwa-192_1x1_v01.png: 7303 octets (7.1 Ko) <= 150 Ko
+    OK  todo_logo_icone-pwa-512_1x1_v01.png: 22404 octets (21.9 Ko) <= 150 Ko
+    OK  todo_logo_icone-maskable-512_1x1_v01.png: 19852 octets (19.4 Ko) <= 150 Ko
+    OK  todo_logo_icone-apple-180_1x1_v01.png: 5848 octets (5.7 Ko) <= 150 Ko
+    OK  todo_visuel_partage-og_-_v01.png: 119131 octets (116.3 Ko) <= 400 Ko
+
+[3] SVG master
+    viewBox = '0 0 512 512' (attendu '0 0 512 512')
+    balises : ['circle', 'defs', 'linearGradient', 'path', 'rect', 'stop', 'svg']
+    interdits (<text>, <image>, police, lien externe) : aucun
+    couleurs citées : ['#4338ca', '#4f46e5', '#ffffff']
+    taille : 888 octets
+
+[4] PNG icônes — dimensions, mode, alpha
+    todo_logo_icone-pwa-192_1x1_v01.png
+      taille=(192, 192) (attendu (192, 192)) mode=RGBA alpha min/max=0/255
+      px transparents=1384/36864 (3.8%)  px opaques=35196  coins RGBA=[(79, 70, 229, 0), (73, 63, 216, 0), (73, 63, 216, 0), (67, 56, 202, 0)]
+      coins arrondis + transparence hors coins : OK
+    todo_logo_icone-pwa-512_1x1_v01.png
+      taille=(512, 512) (attendu (512, 512)) mode=RGBA alpha min/max=0/255
+      px transparents=10400/262144 (4.0%)  px opaques=250980  coins RGBA=[(79, 70, 229, 0), (73, 63, 216, 0), (73, 63, 216, 0), (67, 56, 202, 0)]
+      coins arrondis + transparence hors coins : OK
+    todo_logo_icone-maskable-512_1x1_v01.png
+      taille=(512, 512) (attendu (512, 512)) mode=RGBA alpha min/max=255/255
+      px transparents=0/262144 (0.0%)  px opaques=262144  coins RGBA=[(79, 70, 229, 255), (73, 63, 216, 255), (73, 63, 216, 255), (67, 56, 202, 255)]
+      fond plein opaque (0 px transparent) : OK
+    todo_logo_icone-apple-180_1x1_v01.png
+      taille=(180, 180) (attendu (180, 180)) mode=RGB alpha min/max=255/255
+      px transparents=0/32400 (0.0%)  px opaques=32400  coins RGBA=[(79, 70, 229, 255), (73, 63, 216, 255), (73, 63, 216, 255), (67, 56, 202, 255)]
+      fond plein opaque (0 px transparent) : OK
+
+[5] Maskable — zone de sécurité (cercle central de 80 % du côté = rayon 204,8 px)
+    rayon max du motif depuis le centre = 152.1 px ; limite = 204.8 px ; pixels hors zone = 0
+    marge = 52.7 px ; OK
+
+[6] Palette des icônes — chaque pixel doit être un mélange blanc / dégradé accent->accentHover
+    todo_logo_icone-pwa-512_1x1_v01.png: 553 couleurs distinctes ; écart max au modèle = 0.75/255 ((119, 110, 225)) ; OK
+    todo_logo_icone-pwa-192_1x1_v01.png: 347 couleurs distinctes ; écart max au modèle = 0.71/255 ((82, 71, 216)) ; OK
+    todo_logo_icone-maskable-512_1x1_v01.png: 561 couleurs distinctes ; écart max au modèle = 0.75/255 ((119, 110, 225)) ; OK
+    todo_logo_icone-apple-180_1x1_v01.png: 345 couleurs distinctes ; écart max au modèle = 0.84/255 ((105, 95, 221)) ; OK
+    contrastes : #ffffff sur #4f46e5 = 6.29:1 ; #ffffff sur #4338ca = 7.90:1 (>= 4,5 OK)
+
+[7] Visuel de partage 1200x630
+    taille=(1200, 630) mode=RGB poids=119131 octets (116.3 Ko)
+    couleurs les plus fréquentes hors carte capture (x<520) :
+      #09090b : 136273 px
+      #09090c : 23042 px
+      #4f46e5 : 11584 px
+      #0a0a0e : 11540 px
+      #0a0a0d : 10269 px
+      #0a0a0f : 9195 px
+      #f4f4f5 : 8995 px
+      #1e1b4b : 7195 px
+      #0b0a10 : 5670 px
+      #0b0b11 : 5613 px
+    contrastes mesurés (WCAG) :
+      texte #f4f4f5 / fond #09090b : 18.10:1 OK
+      texte atténué #a1a1aa / fond #09090b : 7.76:1 OK
+      blanc / accent #4f46e5 (bouton) : 6.29:1 OK
+      accentMuted #a5b4fc / accentSoft #1e1b4b (pastille) : 8.02:1 OK
+    source capture=(1252, 563) ; crop utilisé (92, 64, 1146, 563) -> (1054, 499)
+    l'en-tête (e-mail prod-test-23551@example.com) occupe les lignes y=0..58 de la source ; le crop commence à y=64 : e-mail hors cadre.
+    barre de défilement (x >= 1240) également hors cadre (crop x1=1146).
+
+[8] Récapitulatif des critères d'acceptation (volet video)
+    1. fichiers présents, noms exacts ................. voir [1]
+    2. dimensions / viewBox .......................... voir [3][4][7]
+    3. any = coins arrondis + alpha ; maskable/apple = opaque ... voir [4]
+    4. maskable dans le cercle 80 % .................. voir [5] + preuve visuelle
+    5. lisibilité 48 px ............................... preuve_icone_48px_et_32px_x4.png
+    6. SVG sans <text>/<image>/police ................. voir [3]
+    7. poids ......................................... voir [2]
+    8. visuel : nom + capture + e-mail masqué + contraste .... voir [7]
+    9. palette dark uniquement ....................... voir [3][6][7]
+   10. texte marketing (livrable 7) .................. hors périmètre video -> marketing
+   11. preuves par fichier ........................... ce rapport
+   12. budget 0 € ..................................... aucun téléchargement, aucun achat
