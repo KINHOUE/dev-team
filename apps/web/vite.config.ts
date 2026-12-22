@@ -13,22 +13,28 @@ export default defineConfig({
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
-      includeAssets: ['apple-touch-icon.png'],
+      // Les icônes du manifest sont déjà couvertes par globPatterns (png) :
+      // ne pas les réinjecter une seconde fois dans le précache.
+      includeManifestIcons: false,
       manifest: {
         name: 'Mon Budget — Finances & Tâches',
         short_name: 'Mon Budget',
         description:
-          'Suivez vos dépenses, budgets et prévisions, et gérez vos tâches. Saisie vocale incluse.',
+          'Vos dépenses, vos budgets, vos tâches — au même endroit. Saisie vocale incluse.',
         lang: 'fr',
-        theme_color: '#6366f1',
-        background_color: '#0b0b12',
+        // Tokens du thème dark du design system : accent #4f46e5, background #09090b.
+        theme_color: '#4f46e5',
+        background_color: '#09090b',
         display: 'standalone',
         orientation: 'portrait',
         start_url: '/',
         scope: '/',
+        // Icônes livrées par Média (BM-20261222-todo-01), copiées dans public/ par
+        // scripts/sync-media-assets.mjs. Les versions « any » ont des coins arrondis
+        // transparents ; la maskable est un fond plein opaque (motif en zone sûre).
         icons: [
-          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
-          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
           {
             src: 'maskable-512x512.png',
             sizes: '512x512',
@@ -41,8 +47,9 @@ export default defineConfig({
         // Précache de l'app shell uniquement ; l'API (cross-origin) n'est jamais mise en cache.
         // Les pages autonomes (galerie, démo) ne sont pas précachées : elles se rechargent
         // toujours depuis le réseau, ce qui évite de servir une version périmée.
+        // Le visuel de partage (og-image.png, 116 Ko) n'est utile qu'aux crawlers : hors précache.
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
-        globIgnores: ['design.html'],
+        globIgnores: ['design.html', 'og-image.png'],
       },
       devOptions: {
         enabled: false,
