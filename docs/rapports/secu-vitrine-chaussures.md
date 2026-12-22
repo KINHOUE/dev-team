@@ -21,6 +21,144 @@ Cartes reliées comme parents de la carte devops `t_172bcb03` (déploiement de l
 
 Le reste du périmètre est **propre** : 0 finding semgrep (94 fichiers analysés sur deux passes), aucun secret dans le code, le dépôt ou le bundle, aucune surface d'injection DOM/URL, aucun script tiers/analytics/cookie, vie privée conforme au code. Détail § 3–§ 5.
 
+> **Mise à jour — 22/12/2026 02:45 UTC+1, carte `t_585f13ef`** : re-validation exécutée sur `main` après fusion de SEC-1 (`5d15f21`) et SEC-2 (`18b1ede`). **Verdict : validé — SEC-1 et SEC-2 vérifiés clos**, aucune régression. Voir la section « Re-validation » ci-dessous ; le verdict et les findings ci-dessus restent ceux de l'audit initial.
+
+---
+
+## Re-validation — 22 décembre 2026 (02:30–02:45 UTC+1)
+
+- **Carte** : `t_585f13ef` (secu), ré-exécution indépendante des contrôles sur `main` (HEAD = `origin/main` = `18b1ede513de72421a21a50932a127fa347388f4`), sans se fier aux résumés de `t_0bc80f17` / `t_242ef1c3`.
+- **Commits vérifiés** : SEC-1 `5d15f21edb9ef5ece79a01267c05a2aa4e832f08` ; SEC-2 `18b1ede513de72421a21a50932a127fa347388f4`.
+- **Verdict** : **VALIDÉ — SEC-1 et SEC-2 vérifiés clos**, aucune régression.
+
+### R-1. Dépendances — `npm ci` puis `npm audit --omit=dev`
+
+```
+$ cd apps/vitrine && npm ci
+added 173 packages, and audited 175 packages in 10s
+
+35 packages are looking for funding
+  run `npm fund` for details
+
+6 vulnerabilities (3 moderate, 3 critical)
+exit 0
+
+$ npm audit --omit=dev
+found 0 vulnerabilities
+exit 0
+```
+
+Incident de manipulation (sans rapport avec les correctifs) : le premier `npm ci` a échoué sur `EPERM: unlink ...\node_modules\@rollup\rollup-win32-x64-msvc\rollup.win32-x64-msvc.node` — un serveur `vite preview` de la carte SEC-2 était **encore en écoute** sur `127.0.0.1:4188` (PID 20148, `vite preview --port 4188 --strictPort`, plus son `esbuild` enfant PID 9472), verrouillant le module natif. Processus orphelin arrêté (aucun autre process touché — le port 4173 appartient à une autre application), port 4188 libéré, `npm ci` relancé → exit 0.
+
+`npm audit` complet (dev inclus) : `6 vulnerabilities (3 moderate, 3 critical)` — `vitest`, `@vitest/mocker`, `tinypool`, `esbuild`, tous `devDependencies` — **inchangé, DEV-1**. `react-router` n'apparaît plus dans aucune des deux sorties.
+
+### R-2. Versions `react-router-dom` / `react-router`
+
+| Paquet | `apps/vitrine/package.json` | `apps/vitrine/package-lock.json` (lockfileVersion 3) |
+|---|---|---|
+| `react-router-dom` | `^7.18.8` | **7.18.8** |
+| `react-router` | — | **7.18.8** |
+| `@remix-run/router` | — | absent (retiré) |
+| `cookie` | — | 1.1.1 (dépendance de react-router 7) |
+| `set-cookie-parser` | — | 2.7.3 (dépendance de react-router 7) |
+
+Les deux paquets sont ≥ 7.18.8 : conforme.
+
+### R-3. `apps/vitrine/vercel.json`
+
+- `python -m json.tool apps/vitrine/vercel.json` → **exit 0** (JSON valide).
+- `rewrites` conservés à l'identique : le diff de `5d15f21` est `1 file changed, 16 insertions(+)`, **aucune suppression** ; la ligne `{ "source": "/((?!assets/|favicon\\.svg).*)", "destination": "/index.html" }` est inchangée.
+- 6 en-têtes présents sur `source: "/(.*)"` :
+
+| En-tête | Valeur constatée |
+|---|---|
+| `Content-Security-Policy` | `default-src 'self'; img-src 'self' data: https://*.tile.openstreetmap.org; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'` |
+| `X-Content-Type-Options` | `nosniff` |
+| `Referrer-Policy` | `strict-origin-when-cross-origin` |
+| `X-Frame-Options` | `DENY` |
+| `Permissions-Policy` | `camera=(), microphone=(), geolocation=()` |
+| `Strict-Transport-Security` | `max-age=63072000; includeSubDomains` |
+
+Toutes les directives CSP exigées sont présentes : `default-src 'self'`, `img-src 'self' data: https://*.tile.openstreetmap.org`, `style-src 'self' 'unsafe-inline'`, `script-src 'self'`, `connect-src 'self'`, `font-src 'self'`, `frame-ancestors 'none'`, `base-uri 'self'`, `object-src 'none'`.
+
+### R-4. Typecheck, tests, build
+
+```
+npm run typecheck  → tsc --noEmit, exit 0 (0 erreur)
+npm test           → Test Files 3 passed (3) · Tests 20 passed (20), exit 0 (whatsapp 5, content 9, theme 6)
+npm run build      → prebuild : [sync-ds] design system synchronisé
+                     tsc --noEmit && vite build
+                     ✓ 160 modules transformed. ✓ built in 5.29s, exit 0
+                     dist/index.html                                        0.75 kB │ gzip: 0.44 kB
+                     dist/assets/index-BKhZ-bAQ.css                        47.21 kB │ gzip: 13.04 kB
+                     dist/assets/index-C82ZC62M.js                        418.31 kB │ gzip: 129.28 kB
+                     dist/assets/fraunces-latin-wght-normal-rT_7SC_4.woff2 36.44 kB
+                     dist/assets/fraunces-latin-wght-italic-CgrjoJOe.woff2 45.55 kB
+```
+
+Le bundle JS change de nom et de taille par rapport à l'audit (`index-C34WSrdL.js` → `index-C82ZC62M.js`, 160 modules vs 154) : conséquence attendue du bump react-router 7. Le build prouve que la migration ne casse rien.
+
+### R-5. Contrôle CSP local (serveur statique + Chromium headless)
+
+`dist/` reconstruit servi sur `127.0.0.1:4123` par un serveur statique Python qui lit **directement** `apps/vitrine/vercel.json` (en-têtes + `rewrites`), donc sans recopier les valeurs à la main. `curl -sI http://127.0.0.1:4123/` renvoie bien les 6 en-têtes, dont `Strict-Transport-Security: max-age=63072000; includeSubDomains`. Résultats navigateur :
+
+```
+INFO  {"title": "Soleya — Chaussures pour toute la famille à Abidjan", "h1": "Le pas juste, pour toute la famille.", "bodyBg": "rgb(246, 241, 231)"}
+STATE {"leaflet": true, "marker": true, "leafletInlineStyle": "position: relative;",
+       "fonts": ["Fraunces:loaded", "Fraunces:unloaded"], "frauncesLoaded": true,
+       "cookie": "<empty>", "ls": 0, "ss": 0,
+       "tileCount": 12, "tilesOk": 12, "tileBad": [],
+       "tileSample": ["https://b.tile.openstreetmap.org/15/16021/15891.png", "https://c.tile.openstreetmap.org/15/16022/15891.png", "https://a.tile.openstreetmap.org/15/16021/15890.png"]}
+INLINE_AND_IMG {"inlineRan": false, "imgLoaded": false, "event": "error",
+  "violations": [{"dir": "script-src-elem", "blocked": "inline"},
+                 {"dir": "img-src", "blocked": "https://tile.openstreetmap.fr/15/16021/15891.png?x=..."}]}
+```
+
+- **Carte Leaflet** : 12/12 tuiles OSM chargées, marqueur visible (capture : épingle orange sur Cocody/Angré), styles inline Leaflet acceptés (`position: relative;`), aucune tuile en échec.
+- **Police Fraunces** : chargée (`document.fonts.check('16px Fraunces')` → `true`, `Fraunces:loaded`).
+- **Script inline** : bloqué (`window.__inlineRan` reste `undefined`, violation `script-src-elem` / `inline`).
+- **Image d'origine non autorisée** (`tile.openstreetmap.fr`) : bloquée (`img-src`).
+- **Routes SPA react-router 7** : `/mentions-legales` (H1 « Mentions légales »), `/cgv` (H1 « Conditions générales de vente »), `/confidentialite` (H1 « Politique de confidentialité ») via clics sur les liens ; route inconnue `/route-inconnue-xyz` → redirection vers `/` (H1 « Le pas juste, pour toute la famille. »).
+- **Vie privée** : 0 cookie (`document.cookie` vide), `localStorage.length = 0`, `sessionStorage.length = 0` — inchangé.
+
+Serveur local arrêté après le test : aucun `LISTENING` sur 4123 ni 4188.
+
+### R-6. Périmètre des commits
+
+```
+git log --oneline -6
+18b1ede fix(vitrine): react-router-dom 7.18.8 (SEC-2)
+5d15f21 fix(vitrine): en-têtes de sécurité HTTP (SEC-1)
+61eefd7 feat(web): icônes PWA et visuel de partage Média (BM-20261222-todo-01)
+c8897e1 docs(media): BM-20261222-todo-01 — vérif livrables 1-6, carte marketing, brief-media v2
+bc6ceac docs(secu): audit du site vitrine Soleya
+fad6f91 docs(vitrine): rapport QA
+
+SEC-1 5d15f21 : apps/vitrine/vercel.json                        (16 insertions, 0 suppression)
+SEC-2 18b1ede : apps/vitrine/package.json, apps/vitrine/package-lock.json  (2 fichiers)
+```
+
+Aucun fichier hors périmètre ; aucun `dist/`, `node_modules/`, `.vercel/`, `.env` dans les deux commits. `main` local = `origin/main` = `18b1ede`.
+
+### R-7. Secrets
+
+```
+$ grep -rniE "api[_-]?key|secret|token|password|bearer" apps/vitrine/src | grep -viE "SECRET_INTERNALS|tokens"
+(vide — exit 1)
+```
+
+Rien de nouveau.
+
+### Statut des findings après re-validation
+
+| Finding | Statut | Preuve |
+|---|---|---|
+| **SEC-1** — en-têtes HTTP absents | **Clos / vérifié** dans `apps/vitrine/vercel.json` (`5d15f21`) | 6 en-têtes sur `/(.*)`, JSON valide, `rewrites` inchangés, CSP compatible carte/tuiles/police/script inline bloqué mesurée en local (R-3, R-5) |
+| **SEC-2** — `react-router` 6.30.6 high | **Clos / vérifié** (`18b1ede`) | `react-router-dom` 7.18.8 + `react-router` 7.18.8, `npm audit --omit=dev` → `found 0 vulnerabilities`, typecheck 0 erreur, 20/20 tests, build 160 modules OK, routes SPA fonctionnelles (R-1, R-2, R-4, R-5) |
+| **DEV-1** — vulnérabilités dev-only | Ouvert, inchangé | `npm audit` complet : 6 vuln (3 moderate, 3 critical) vitest/tinypool/esbuild — hors périmètre (R-1) |
+
+**Limite maintenue** : les en-têtes réellement émis par Vercel ne peuvent être constatés en ligne qu'après déploiement (étape 5 de la carte devops `t_172bcb03`, qui refait `curl -sI` et le contrôle navigateur). La présente re-validation porte sur le fichier `vercel.json` et sur la compatibilité CSP mesurée en local.
+
 ---
 
 ## 1. Environnement, outils et méthode
@@ -316,10 +454,10 @@ Leaflet pose des attributs `style` (`position: relative`, transformations, popup
 
 | Priorité | Action | Carte | Statut |
 |---|---|---|---|
-| Immédiate | Ajouter les en-têtes de sécurité dans `apps/vitrine/vercel.json` (SEC-1) | `t_0bc80f17` (dev-web) | À faire |
-| Élevée | Mettre à jour `react-router-dom` 6.30.6 → 7.18.8, 20/20 tests + build + `npm audit --omit=dev` = 0 (SEC-2) | `t_242ef1c3` (dev-web) | À faire |
-| Élevée (séquencement) | Re-validation secu des deux correctifs (contrôles ré-exécutés) | `t_585f13ef` (secu) | En attente des parents |
-| Après re-validation | Déployer l'aperçu Vercel et vérifier les en-têtes **en ligne** (`curl -sI`) + carte sans violation CSP | `t_172bcb03` (devops) | En attente |
+| Immédiate | Ajouter les en-têtes de sécurité dans `apps/vitrine/vercel.json` (SEC-1) | `t_0bc80f17` (dev-web) | **Clos / vérifié** — commit `5d15f21` (re-validation R-3/R-5) |
+| Élevée | Mettre à jour `react-router-dom` 6.30.6 → 7.18.8, 20/20 tests + build + `npm audit --omit=dev` = 0 (SEC-2) | `t_242ef1c3` (dev-web) | **Clos / vérifié** — commit `18b1ede` (re-validation R-1/R-2/R-4) |
+| Élevée (séquencement) | Re-validation secu des deux correctifs (contrôles ré-exécutés) | `t_585f13ef` (secu) | **Fait — validé** (section Re-validation) |
+| Après re-validation | Déployer l'aperçu Vercel et vérifier les en-têtes **en ligne** (`curl -sI`) + carte sans violation CSP | `t_172bcb03` (devops) | En attente (prochaine étape) |
 | Avant prod (contenu, non sécurité) | Remplacer `phoneE164` / téléphone, identifiants légaux fictifs, email (INFO-1, INFO-3) | — | Hors carte |
 | Faible (backlog) | Monter `vitest` / `vite` (DEV-1) ; décider du suivi de `screenshots/` (INFO-2) | — | Backlog |
 
