@@ -216,11 +216,25 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       sendError(res, 401, 'Session requise. Connectez-vous à l’espace gérant.');
       return;
     }
-    // Défense CSRF : une requête mutante portant un Origin doit venir de ce site.
+    // Défense CSRF : une requête mutante doit venir de ce site.
     if (method !== 'GET' && method !== 'HEAD') {
       const origin = req.headers.origin;
       const host = req.headers.host;
-      if (origin && host && new URL(origin).host !== host) {
+      if (origin !== undefined) {
+        let originHost: string | null = null;
+        try {
+          originHost = new URL(origin).host;
+        } catch {
+          originHost = null; // Origin illisible (« null » d'une iframe sandbox, valeur forgée…)
+        }
+        if (!host || originHost !== host) {
+          sendError(res, 403, 'Origine refusée.');
+          return;
+        }
+      }
+      const fetchSite = req.headers['sec-fetch-site'];
+      const site = Array.isArray(fetchSite) ? fetchSite[0] : fetchSite;
+      if (site && site !== 'same-origin') {
         sendError(res, 403, 'Origine refusée.');
         return;
       }

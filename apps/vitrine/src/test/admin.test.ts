@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { computeStats, dayKey, type StatsCustomer, type StatsProduct, type StatsSale } from '../../server/stats';
 import { decodeDataUrl, productSchema, slugify, uniqueSlug } from '../../server/validate';
-import { createSessionToken, checkPassword, readCookie, safeEqual, verifySessionToken } from '../../server/auth';
+import { createSessionToken, checkPassword, readCookie, safeEqual, sessionCookie, verifySessionToken } from '../../server/auth';
 
 const NOW = new Date('2026-12-25T12:00:00.000Z');
 const daysAgo = (days: number, hour = 10) => new Date(NOW.getTime() - days * 86_400_000 - (12 - hour) * 3_600_000);
@@ -150,6 +150,13 @@ describe('validation des articles', () => {
     expect(decoded.mime).toBe('image/jpeg');
     expect(decoded.bytes.length).toBe(4);
     expect(() => decodeDataUrl('data:text/html;base64,PHNjcmlwdD4=')).toThrow();
+    // Photo refusée par le décodeur : erreur typée 400 (et non 500) pour le client.
+    try {
+      decodeDataUrl('data:text/html;base64,PHNjcmlwdD4=');
+      expect.unreachable('decodeDataUrl aurait dû échouer');
+    } catch (error) {
+      expect((error as { status?: number }).status).toBe(400);
+    }
   });
 
   it('génère des slugs lisibles et uniques', () => {
@@ -186,5 +193,25 @@ describe('session gérant', () => {
   it('lit un cookie parmi plusieurs', () => {
     expect(readCookie('autre=1; soleya_admin=abc%2Edef; x=y', 'soleya_admin')).toBe('abc.def');
     expect(readCookie(undefined, 'soleya_admin')).toBeUndefined();
+    // Cookie mal encodé : traité comme absent (401), jamais une exception.
+    expect(readCookie('soleya_admin=%E0%A4%A', 'soleya_admin')).toBeUndefined();
+  });
+
+  it('émet un cookie httpOnly, SameSite=Lax et Secure en production', () => {
+    const previous = process.env.NODE_ENV;
+    process.env.NODE_ENV = 'production';
+    try {
+      const header = sessionCookie('jeton');
+      expect(header).toContain('HttpOnly');
+      expect(header).toContain('SameSite=Lax');
+      expect(header).toContain('Secure');
+      expect(header).toContain('Max-Age=43200');
+      const cleared = sessionCookie(null);
+      expect(cleared).toContain('Max-Age=0');
+      expect(cleared).toContain('Secure');
+    } finally {
+      if (previous === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = previous;
+    }
   });
 });

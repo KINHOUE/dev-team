@@ -67,9 +67,11 @@ export function uniqueSlug(name: string, existingIds: Iterable<string>): string 
 /** Décode une data URL image en { mime, bytes }. */
 export function decodeDataUrl(dataUrl: string): { mime: string; bytes: Buffer } {
   const match = dataUrl.match(/^data:(image\/(?:jpeg|png|webp));base64,(.+)$/);
-  if (!match) throw new Error('Photo invalide');
+  if (!match) throw Object.assign(new Error('Photo invalide'), { status: 400 });
   const bytes = Buffer.from(match[2], 'base64');
-  if (bytes.length === 0 || bytes.length > 1_800_000) throw new Error('Photo trop lourde (1,8 Mo max)');
+  if (bytes.length === 0 || bytes.length > 1_800_000) {
+    throw Object.assign(new Error('Photo trop lourde (1,8 Mo max)'), { status: 400 });
+  }
   return { mime: match[1], bytes };
 }
 

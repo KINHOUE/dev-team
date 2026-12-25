@@ -54,17 +54,23 @@ export function readCookie(header: string | undefined, name: string): string | u
   if (!header) return undefined;
   for (const part of header.split(';')) {
     const [key, ...rest] = part.trim().split('=');
-    if (key === name) return decodeURIComponent(rest.join('='));
+    if (key !== name) continue;
+    try {
+      return decodeURIComponent(rest.join('='));
+    } catch {
+      // Cookie mal encodé : traité comme absent (réponse 401, pas 500).
+      return undefined;
+    }
   }
   return undefined;
 }
 
 /** En-tête Set-Cookie de session (ou de suppression quand token est null). */
 export function sessionCookie(token: string | null): string {
-  const base = `${SESSION_COOKIE}=${token ?? ''}; Path=/; HttpOnly; SameSite=Lax`;
-  if (!token) return `${base}; Max-Age=0`;
   const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL ? '; Secure' : '';
-  return `${base}; Max-Age=${SESSION_TTL_SECONDS}${secure}`;
+  const base = `${SESSION_COOKIE}=${token ?? ''}; Path=/; HttpOnly; SameSite=Lax${secure}`;
+  if (!token) return `${base}; Max-Age=0`;
+  return `${base}; Max-Age=${SESSION_TTL_SECONDS}`;
 }
 
 /** Limiteur de tentatives de connexion en mémoire (par instance serverless). */
@@ -72,11 +78,21 @@ const attempts = new Map<string, { count: number; resetAt: number }>();
 
 export function loginBlocked(ip: string, now = Date.now()): boolean {
   const entry = attempts.get(ip);
-  if (!entry || entry.resetAt <= now) return false;
+  if (!entry) return false;
+  if (entry.resetAt <= now) {
+    attempts.delete(ip);
+    return false;
+  }
   return entry.count >= 5;
 }
 
 export function recordLoginFailure(ip: string, now = Date.now()): void {
+  // Purge des entrées expirées quand la table devient volumineuse (mémoire bornée).
+  if (attempts.size > 1000) {
+    for (const [key, entry] of attempts) {
+      if (entry.resetAt <= now) attempts.delete(key);
+    }
+  }
   const entry = attempts.get(ip);
   if (!entry || entry.resetAt <= now) attempts.set(ip, { count: 1, resetAt: now + 10 * 60_000 });
   else entry.count += 1;
