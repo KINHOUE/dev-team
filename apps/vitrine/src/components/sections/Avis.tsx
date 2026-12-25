@@ -1,5 +1,6 @@
 import { testimonials } from '../../content/site';
 import { Rating } from '../ui/Rating';
+import { Reveal } from '../ui/Reveal';
 import { SectionHeading } from '../ui/SectionHeading';
 
 function initials(name: string): string {
@@ -40,36 +41,37 @@ export function Avis() {
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-          {testimonials.map((item) => (
-            <figure
-              key={item.name}
-              className="flex h-full flex-col rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface p-5 transition-colors hover:border-border-strong/70"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span
-                    aria-hidden="true"
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-accent/30 bg-accent/15 text-sm font-bold text-accent-muted"
-                  >
-                    {initials(item.name)}
-                  </span>
-                  <figcaption>
-                    <span className="block text-sm font-semibold text-text">{item.name}</span>
-                    <span className="block text-xs text-text-muted">{item.location}</span>
-                  </figcaption>
+          {testimonials.map((item, position) => (
+            <Reveal key={item.name} className="h-full" delay={(position % 3) * 70}>
+              <figure
+                className="flex h-full flex-col rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface p-5 transition-colors hover:border-border-strong/70"
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-accent/30 bg-accent/15 text-sm font-bold text-accent-muted"
+                    >
+                      {initials(item.name)}
+                    </span>
+                    <figcaption>
+                      <span className="block text-sm font-semibold text-text">{item.name}</span>
+                      <span className="block text-xs text-text-muted">{item.location}</span>
+                    </figcaption>
+                  </div>
+                  <Rating value={item.rating} />
                 </div>
-                <Rating value={item.rating} />
-              </div>
 
-              <blockquote className="mt-4 flex-1 text-sm leading-relaxed text-text">« {item.text} »</blockquote>
+                <blockquote className="mt-4 flex-1 text-sm leading-relaxed text-text">« {item.text} »</blockquote>
 
-              <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4 text-xs text-text-muted">
-                <span>
-                  Achat : <span className="font-medium text-text">{item.product}</span>
-                </span>
-                <time>{item.date}</time>
-              </div>
-            </figure>
+                <div className="mt-5 flex items-center justify-between gap-3 border-t border-border pt-4 text-xs text-text-muted">
+                  <span>
+                    Achat : <span className="font-medium text-text">{item.product}</span>
+                  </span>
+                  <time>{item.date}</time>
+                </div>
+              </figure>
+            </Reveal>
           ))}
         </div>
       </div>

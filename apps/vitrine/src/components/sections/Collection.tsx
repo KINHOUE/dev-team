@@ -1,24 +1,27 @@
 import { useMemo, useState } from 'react';
 import { cx } from '@dev-team/design-system';
 import { categories, products, type CategoryId } from '../../content/site';
+import { countProducts, filterProducts } from '../../lib/catalog';
+import { Reveal } from '../ui/Reveal';
 import { SectionHeading } from '../ui/SectionHeading';
 import { ProductCard } from './ProductCard';
 
 type Filter = 'tous' | CategoryId;
 
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'tous', label: 'Tous' },
-  ...categories.map((category) => ({ id: category.id as Filter, label: category.label })),
+const FILTERS: { id: Filter; label: string; count: number }[] = [
+  { id: 'tous', label: 'Tous', count: countProducts('tous') },
+  ...categories.map((category) => ({
+    id: category.id as Filter,
+    label: category.label,
+    count: countProducts(category.id),
+  })),
 ];
 
-/** Collection : filtres en pills et grille de cartes produit. */
+/** Collection : filtres en pills numérotées et grille de cartes produit. */
 export function Collection() {
   const [filter, setFilter] = useState<Filter>('tous');
 
-  const visibleProducts = useMemo(
-    () => (filter === 'tous' ? products : products.filter((product) => product.category === filter)),
-    [filter],
-  );
+  const visibleProducts = useMemo(() => filterProducts(filter), [filter]);
 
   return (
     <section id="collection" aria-labelledby="collection-title" className="scroll-mt-24 py-16 sm:py-20 lg:py-24">
@@ -53,10 +56,11 @@ export function Collection() {
                 key={item.id}
                 type="button"
                 aria-pressed={active}
+                aria-label={`${item.label} — ${item.count} modèle${item.count > 1 ? 's' : ''}`}
                 data-filter={item.id}
                 onClick={() => setFilter(item.id)}
                 className={cx(
-                  'inline-flex min-h-touch items-center justify-center rounded-full border px-5 text-[13px] font-semibold transition-colors',
+                  'inline-flex min-h-touch items-center justify-center gap-1.5 rounded-full border px-5 text-[13px] font-semibold transition-colors',
                   'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background',
                   active
                     ? 'border-accent bg-accent text-accent-contrast shadow-[0_8px_24px_-10px] shadow-accent'
@@ -64,14 +68,25 @@ export function Collection() {
                 )}
               >
                 {item.label}
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    'rounded-full px-1.5 py-0.5 text-[11px] font-bold leading-none tabular-nums',
+                    active ? 'bg-accent-contrast/20 text-accent-contrast' : 'bg-background text-text-muted',
+                  )}
+                >
+                  {item.count}
+                </span>
               </button>
             );
           })}
         </div>
 
         <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="product-grid">
-          {visibleProducts.map((product) => (
-            <ProductCard key={product.id} product={product} index={products.indexOf(product)} />
+          {visibleProducts.map((product, position) => (
+            <Reveal key={product.id} className="h-full" delay={(position % 3) * 70}>
+              <ProductCard product={product} index={products.indexOf(product)} />
+            </Reveal>
           ))}
         </div>
       </div>

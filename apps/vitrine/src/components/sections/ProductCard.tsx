@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { cx } from '@dev-team/design-system';
 import { categories, type Product } from '../../content/site';
+import { stockSummary } from '../../lib/catalog';
 import { formatFCFA } from '../../lib/format';
 import { buildWhatsAppLink } from '../../lib/whatsapp';
 import { Icon } from '../ui/Icon';
@@ -17,11 +18,12 @@ export function ProductCard({ product, index }: ProductCardProps) {
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const categoryLabel = categories.find((category) => category.id === product.category)?.label ?? product.category;
   const fullyOutOfStock = product.sizes.every((size) => !size.inStock);
+  const stock = stockSummary(product);
   const whatsappHref = selectedSize !== null ? buildWhatsAppLink(product, selectedSize) : undefined;
 
   return (
     <article
-      className="flex flex-col overflow-hidden rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface transition-colors hover:border-accent/50"
+      className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface transition-colors hover:border-accent/50"
       data-product-id={product.id}
     >
       <div className="relative flex h-56 items-center justify-center overflow-hidden border-b border-border px-6 py-5">
@@ -74,9 +76,21 @@ export function ProductCard({ product, index }: ProductCardProps) {
         </p>
 
         <div>
-          <p id={`sizes-label-${product.id}`} className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">
-            Pointures
-          </p>
+          <div className="flex items-baseline justify-between gap-2">
+            <p id={`sizes-label-${product.id}`} className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">
+              Pointures
+            </p>
+            {stock.label ? (
+              <p
+                className={cx(
+                  'text-[11px] font-medium tabular-nums',
+                  stock.available < stock.total ? 'text-accent-muted' : 'text-text-muted',
+                )}
+              >
+                {stock.label}
+              </p>
+            ) : null}
+          </div>
           <div role="group" aria-labelledby={`sizes-label-${product.id}`} className="mt-2 flex flex-wrap gap-1.5">
             {product.sizes.map(({ size, inStock }) => {
               const selected = selectedSize === size && inStock;

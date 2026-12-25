@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
+import { MobileCta } from '../components/layout/MobileCta';
 import { Hero } from '../components/sections/Hero';
 import { Reassurance } from '../components/sections/Reassurance';
 import { Collection } from '../components/sections/Collection';
@@ -26,6 +27,7 @@ export function HomePage() {
         <Avis />
         <Faq />
       </main>
+      <MobileCta />
       <Footer />
     </div>
   );

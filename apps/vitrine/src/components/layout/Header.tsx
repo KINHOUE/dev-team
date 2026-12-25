@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { IconButton, cx } from '@dev-team/design-system';
 import { identity } from '../../content/site';
@@ -52,8 +52,45 @@ function StatusPill({ className }: { className?: string }) {
 /** En-tête collant vitreux : logotype, onglets-pills, pastille d'ouverture, CTA « Appeler », menu mobile. */
 export function Header() {
   const [open, setOpen] = useState(false);
+  const [activeSection, setActiveSection] = useState<string | null>(null);
+  const progressRef = useRef<HTMLSpanElement>(null);
   const location = useLocation();
   const isHome = location.pathname === '/';
+
+  // Barre de progression de lecture (écrite directement dans le DOM, sans
+  // re-rendu à chaque défilement) + onglet actif selon la section visible.
+  useEffect(() => {
+    if (!isHome) {
+      setActiveSection(null);
+      return;
+    }
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = max > 0 ? Math.min(1, Math.max(0, window.scrollY / max)) : 0;
+      if (progressRef.current) progressRef.current.style.transform = `scaleX(${ratio})`;
+
+      let current: string | null = null;
+      for (const item of NAV_ITEMS) {
+        const id = item.hash.slice(1);
+        const section = document.getElementById(id);
+        if (section && section.getBoundingClientRect().top <= window.innerHeight * 0.35) current = id;
+      }
+      setActiveSection(current);
+    };
+    const schedule = () => {
+      if (!frame) frame = window.requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', schedule);
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      window.removeEventListener('resize', schedule);
+      if (frame) window.cancelAnimationFrame(frame);
+    };
+  }, [isHome]);
 
   useEffect(() => {
     setOpen(false);
@@ -83,17 +120,25 @@ export function Header() {
         </Link>
 
         <nav aria-label="Navigation principale" className="hidden items-center gap-1 md:flex">
-          {NAV_ITEMS.map((item) =>
-            isHome ? (
-              <a key={item.hash} href={item.hash} className={NAV_PILL}>
+          {NAV_ITEMS.map((item) => {
+            const active = isHome && activeSection === item.hash.slice(1);
+            const className = cx(NAV_PILL, active && 'border-accent/40 bg-accent/15 text-accent-muted');
+            return isHome ? (
+              <a
+                key={item.hash}
+                href={item.hash}
+                className={className}
+                aria-current={active ? 'location' : undefined}
+                data-active={active ? 'true' : 'false'}
+              >
                 {item.label}
               </a>
             ) : (
-              <Link key={item.hash} to={`/${item.hash}`} className={NAV_PILL}>
+              <Link key={item.hash} to={`/${item.hash}`} className={className}>
                 {item.label}
               </Link>
-            ),
-          )}
+            );
+          })}
         </nav>
 
         <div className="flex items-center gap-2">
@@ -160,6 +205,16 @@ export function Header() {
             Appeler — {identity.phoneDisplay}
           </a>
         </div>
+      ) : null}
+
+      {isHome ? (
+        <span
+          ref={progressRef}
+          aria-hidden="true"
+          data-testid="scroll-progress"
+          className="pointer-events-none absolute inset-x-0 bottom-[-1px] h-[2px] origin-left bg-gradient-to-r from-accent via-accent-muted to-info"
+          style={{ transform: 'scaleX(0)' }}
+        />
       ) : null}
     </header>
   );

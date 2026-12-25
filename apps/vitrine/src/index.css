@@ -141,3 +141,49 @@ section[id] {
 * {
   scrollbar-color: rgb(var(--ds-border-strong) / 0.6) transparent;
 }
+
+/* ------------------------------------------------------------------
+   Mouvement — révélation à l'entrée dans le viewport et barre
+   d'actions mobile. Neutralisés si l'utilisateur réduit les animations.
+   ------------------------------------------------------------------ */
+.reveal {
+  transition:
+    opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms),
+    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1) var(--reveal-delay, 0ms);
+}
+
+.reveal-armed {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+.mobile-cta {
+  padding-bottom: max(0.625rem, env(safe-area-inset-bottom));
+  animation: mobile-cta-in 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes mobile-cta-in {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    transition: none;
+  }
+
+  .reveal-armed {
+    opacity: 1;
+    transform: none;
+  }
+
+  .mobile-cta {
+    animation: none;
+  }
+}

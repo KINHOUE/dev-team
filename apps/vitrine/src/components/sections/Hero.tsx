@@ -7,9 +7,9 @@ import { ProductIllustration } from '../ui/ProductIllustration';
 /** Carte KPI façon Cockpit : micro-libellé, valeur en gras, sous-titre. */
 function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
   return (
-    <div className="rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface px-4 py-4">
+    <div className="rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface px-3 py-3.5 sm:px-4 sm:py-4">
       <dt className="text-[11px] font-semibold uppercase tracking-[0.14em] text-text-muted">{label}</dt>
-      <dd className="mt-1.5 font-sans text-[26px] font-extrabold leading-none tracking-[-0.02em] text-text tabular-nums">
+      <dd className="mt-1.5 whitespace-nowrap font-sans text-[21px] font-extrabold leading-none tracking-[-0.02em] text-text tabular-nums sm:text-[26px]">
         {value}
       </dd>
       <dd className="mt-1.5 text-[11px] leading-snug text-text-muted">{sub}</dd>
