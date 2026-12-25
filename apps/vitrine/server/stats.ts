@@ -156,8 +156,8 @@ export function computeStats(
     return createdMs >= start30 && createdMs <= nowMs;
   }).length;
 
-  const recentSales = [...sales]
-    .sort((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime())
+  const recentSales = sales
+    .toSorted((a, b) => new Date(b.soldAt).getTime() - new Date(a.soldAt).getTime())
     .slice(0, 8)
     .map((sale) => ({
       id: sale.id,

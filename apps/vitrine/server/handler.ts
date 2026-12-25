@@ -117,7 +117,7 @@ async function saveProduct(id: string, input: ProductInput, isNew: boolean, curr
     colorHex: input.colorHex,
     priceFCFA: input.priceFCFA,
     badge: input.badge ? input.badge : null,
-    sizes: [...input.sizes].sort((a, b) => a.size - b.size) as unknown as object,
+    sizes: input.sizes.toSorted((a, b) => a.size - b.size) as unknown as object,
   };
 
   const row = await prisma.$transaction(async (tx) => {
