@@ -45,6 +45,8 @@ dev-team/
 - Nommage : composants en `PascalCase`, fonctions/variables en `camelCase`, fichiers de composants en `PascalCase.tsx`.
 - Pas de fonctionnalité inutile ; pas de code mort ; pas de `any` non justifié.
 - Le code est propre, lisible et maintenable — le prochain agent doit le comprendre sans explication.
+- **Web moderne (skill `modern-web-guidance`, profil `dev-web`)** : avant d'écrire du HTML/CSS/JS côté client, interroger `npx -y modern-web-guidance@latest search "<requête>"` puis `retrieve "<id>"` (dialogues, popovers, formulaires, tableaux, animations, perf, a11y…).
+  This project's Baseline target is Baseline 2024.
 
 ## 5. Git
 
