@@ -1235,7 +1235,7 @@ function watchTask(id, target) {
         const t = j.task;
         if (['done', 'blocked', 'crashed', 'archived'].includes(t.status)) {
           const text = t.status === 'done'
-            ? (t.result || 'Tâche terminée.')
+            ? (t.result || t.run_summary || 'Tâche terminée.')
             : (t.error || t.run_error || 'Tâche terminée en erreur.');
           show(text, t.status === 'done');
           taskWatches.delete(id);
