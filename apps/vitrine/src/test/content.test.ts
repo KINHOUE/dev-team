@@ -9,9 +9,13 @@ import {
   testimonials,
   type LegalPageContent,
 } from '../content/site';
-import { illustrationRegistry } from '../illustrations';
 
 const legalEntries: Array<[string, LegalPageContent]> = Object.entries(legalPages);
+
+/** Photographies présentes dans public/images/products (résolues par Vite). */
+const imageFiles = Object.keys(
+  import.meta.glob('../../public/images/products/*.jpg', { eager: true, import: 'default' }),
+).map((path) => path.replace('../../public', ''));
 
 describe('invariants du contenu Soleya', () => {
   it('15 produits aux identifiants uniques', () => {
@@ -70,11 +74,15 @@ describe('invariants du contenu Soleya', () => {
     expect(fullyOut.some((product) => product.badge === 'Rupture')).toBe(true);
   });
 
-  it('chaque illustration existe dans le registre SVG', () => {
+  it('chaque produit a une photographie réelle unique, présente dans public/images/products', () => {
+    const images = products.map((product) => product.image);
+    expect(new Set(images).size).toBe(images.length);
     for (const product of products) {
-      expect(illustrationRegistry[product.illustration], product.id).toBeTypeOf('function');
+      expect(product.image, product.id).toMatch(/^\/images\/products\/[a-z0-9-]+\.jpg$/);
+      expect(imageFiles, product.id).toContain(product.image);
     }
-    expect(Object.keys(illustrationRegistry)).toHaveLength(15);
+    // Aucune photo orpheline : les 15 fichiers servent un produit.
+    expect(imageFiles).toHaveLength(products.length);
   });
 
   it('au moins 6 témoignages complets avec note entre 1 et 5', () => {

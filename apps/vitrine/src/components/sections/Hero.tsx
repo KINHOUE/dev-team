@@ -2,7 +2,7 @@ import { identity, products } from '../../content/site';
 import { formatFCFA } from '../../lib/format';
 import { buildGenericWhatsAppLink } from '../../lib/whatsapp';
 import { Icon } from '../ui/Icon';
-import { ProductIllustration } from '../ui/ProductIllustration';
+import { ProductImage } from '../ui/ProductImage';
 
 /** Carte KPI façon Cockpit : micro-libellé, valeur en gras, sous-titre. */
 function Kpi({ label, value, sub }: { label: string; value: string; sub: string }) {
@@ -81,26 +81,17 @@ export function Hero() {
               aria-hidden="true"
               className="absolute inset-x-0 top-0 z-10 h-[3px] bg-gradient-to-r from-accent via-accent-muted to-info"
             />
-            {/* Halo accent derrière le produit. */}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  'radial-gradient(420px 260px at 70% 25%, rgb(var(--ds-accent) / 0.30), transparent 70%)',
-              }}
-            />
-
-            <div className="relative flex h-[340px] items-center justify-center px-6 pb-4 pt-8 sm:h-[420px] lg:h-[480px]">
+            {/* Photographie du produit phare, plein cadre. */}
+            <div className="relative h-[340px] overflow-hidden sm:h-[420px] lg:h-[480px]">
+              <ProductImage
+                product={featured}
+                eager
+                className="h-full w-full object-cover object-center"
+              />
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-0 flex select-none items-center justify-center overflow-hidden font-serif text-[150px] font-bold leading-none tracking-[-0.04em] text-text/[0.04] sm:text-[210px]"
-              >
-                Soleya
-              </span>
-              <div className="relative flex h-[82%] w-[88%] items-center justify-center">
-                <ProductIllustration product={featured} className="block h-full w-full" />
-              </div>
+                className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/45 via-transparent to-transparent"
+              />
             </div>
 
             <div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/60 px-4 py-3 backdrop-blur sm:px-5">

@@ -5,7 +5,7 @@ import { stockSummary } from '../../lib/catalog';
 import { formatFCFA } from '../../lib/format';
 import { buildWhatsAppLink } from '../../lib/whatsapp';
 import { Icon } from '../ui/Icon';
-import { ProductIllustration } from '../ui/ProductIllustration';
+import { ProductImage } from '../ui/ProductImage';
 
 interface ProductCardProps {
   product: Product;
@@ -23,38 +23,37 @@ export function ProductCard({ product, index }: ProductCardProps) {
 
   return (
     <article
-      className="flex h-full flex-col overflow-hidden rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface transition-colors hover:border-accent/50"
+      className="group flex h-full flex-col overflow-hidden rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface transition-colors hover:border-accent/50"
       data-product-id={product.id}
     >
-      <div className="relative flex h-56 items-center justify-center overflow-hidden border-b border-border px-6 py-5">
-        <span
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0"
-          style={{
-            background:
-              'radial-gradient(260px 170px at 50% 55%, rgb(var(--ds-accent) / 0.18), transparent 72%)',
-          }}
+      <div className="relative h-56 overflow-hidden border-b border-border bg-surface-raised">
+        <ProductImage
+          product={product}
+          className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.04] motion-reduce:transition-none motion-reduce:group-hover:scale-100"
         />
         <span
           aria-hidden="true"
-          className="absolute left-3 top-2.5 font-mono text-xs font-semibold tracking-[0.1em] text-text-muted/70"
+          className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/50 via-black/5 to-black/30"
+        />
+        <span
+          aria-hidden="true"
+          className="absolute left-3 top-2.5 rounded-md bg-black/60 px-1.5 py-0.5 font-mono text-xs font-semibold tracking-[0.1em] text-white/90 backdrop-blur"
         >
           {String(index + 1).padStart(2, '0')}
         </span>
         {product.badge ? (
           <span
             className={cx(
-              'absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em]',
+              'absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em] backdrop-blur',
               product.badge === 'Nouveauté'
                 ? 'border-accent bg-accent text-accent-contrast'
-                : 'border-danger/40 bg-danger/15 text-danger',
+                : 'border-danger/60 bg-danger/25 text-danger',
             )}
           >
             <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
             {product.badge}
           </span>
         ) : null}
-        <ProductIllustration product={product} className="relative block h-full w-full max-w-[260px]" />
       </div>
 
       <div className="flex flex-1 flex-col gap-3.5 p-5">

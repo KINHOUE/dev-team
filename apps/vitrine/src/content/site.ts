@@ -1,6 +1,5 @@
 // ⚠️ CONTENU DE DÉMONSTRATION — à remplacer avant mise en production.
 // Identifiants légaux fictifs, témoignages fictifs, coordonnées fictives.
-import type { IllustrationType } from '../illustrations/types';
 
 /* ------------------------------------------------------------------ */
 /* Identité et coordonnées                                             */
@@ -83,7 +82,8 @@ export interface Product {
   id: string;
   name: string;
   category: CategoryId;
-  illustration: IllustrationType;
+  /** Photographie réelle du modèle, servie localement depuis `public/images/products/`. */
+  image: string;
   colorName: string;
   colorHex: string;
   priceFCFA: number;
@@ -103,9 +103,9 @@ function sizesRange(from: number, to: number, outOfStock: number[] = []): ShoeSi
 export const products: Product[] = [
   {
     id: 'derby-abidjan',
+    image: '/images/products/derby-abidjan.jpg',
     name: 'Derby Abidjan',
     category: 'homme',
-    illustration: 'derby',
     colorName: 'Cognac',
     colorHex: '#7A4A2B',
     priceFCFA: 28000,
@@ -113,9 +113,9 @@ export const products: Product[] = [
   },
   {
     id: 'sneaker-cocody',
+    image: '/images/products/sneaker-cocody.jpg',
     name: 'Sneaker Cocody',
     category: 'homme',
-    illustration: 'sneaker',
     colorName: 'Écru',
     colorHex: '#E8E4DA',
     priceFCFA: 24500,
@@ -124,9 +124,9 @@ export const products: Product[] = [
   },
   {
     id: 'mocassin-plateau',
+    image: '/images/products/mocassin-plateau.jpg',
     name: 'Mocassin Plateau',
     category: 'homme',
-    illustration: 'mocassin',
     colorName: 'Camel',
     colorHex: '#B07A3D',
     priceFCFA: 26000,
@@ -134,9 +134,9 @@ export const products: Product[] = [
   },
   {
     id: 'bottine-yamoussoukro',
+    image: '/images/products/bottine-yamoussoukro.jpg',
     name: 'Bottine Yamoussoukro',
     category: 'homme',
-    illustration: 'bottine',
     colorName: 'Brun nuit',
     colorHex: '#3E2A1E',
     priceFCFA: 32500,
@@ -144,9 +144,9 @@ export const products: Product[] = [
   },
   {
     id: 'baskets-angre',
+    image: '/images/products/baskets-angre.jpg',
     name: 'Baskets Angré',
     category: 'homme',
-    illustration: 'baskets',
     colorName: 'Terre cuite',
     colorHex: '#B4451F',
     priceFCFA: 29500,
@@ -154,9 +154,9 @@ export const products: Product[] = [
   },
   {
     id: 'sandale-lagune',
+    image: '/images/products/sandale-lagune.jpg',
     name: 'Sandale Lagune',
     category: 'femme',
-    illustration: 'sandale',
     colorName: 'Sable',
     colorHex: '#D8C3A5',
     priceFCFA: 15500,
@@ -164,9 +164,9 @@ export const products: Product[] = [
   },
   {
     id: 'escarpin-riviera',
+    image: '/images/products/escarpin-riviera.jpg',
     name: 'Escarpin Riviera',
     category: 'femme',
-    illustration: 'escarpin',
     colorName: 'Noir',
     colorHex: '#1C1917',
     priceFCFA: 27000,
@@ -175,9 +175,9 @@ export const products: Product[] = [
   },
   {
     id: 'ballerine-marcory',
+    image: '/images/products/ballerine-marcory.jpg',
     name: 'Ballerine Marcory',
     category: 'femme',
-    illustration: 'ballerine',
     colorName: 'Rose poudré',
     colorHex: '#D9A5A0',
     priceFCFA: 18500,
@@ -185,9 +185,9 @@ export const products: Product[] = [
   },
   {
     id: 'sandale-talon-palmier',
+    image: '/images/products/sandale-talon-palmier.jpg',
     name: 'Sandale à talon Palmier',
     category: 'femme',
-    illustration: 'sandale-talon',
     colorName: 'Corail',
     colorHex: '#C96A43',
     priceFCFA: 24000,
@@ -195,9 +195,9 @@ export const products: Product[] = [
   },
   {
     id: 'mule-banco',
+    image: '/images/products/mule-banco.jpg',
     name: 'Mule Banco',
     category: 'femme',
-    illustration: 'mule',
     colorName: 'Ivoire',
     colorHex: '#F0E6D6',
     priceFCFA: 19500,
@@ -205,9 +205,9 @@ export const products: Product[] = [
   },
   {
     id: 'bottine-chelsea-treichville',
+    image: '/images/products/bottine-chelsea-treichville.jpg',
     name: 'Bottine Chelsea Treichville',
     category: 'femme',
-    illustration: 'bottine-chelsea',
     colorName: 'Taupe',
     colorHex: '#8B7D6B',
     priceFCFA: 31000,
@@ -215,9 +215,9 @@ export const products: Product[] = [
   },
   {
     id: 'basket-enfant-petit-foot',
+    image: '/images/products/basket-enfant-petit-foot.jpg',
     name: 'Basket Petit Foot',
     category: 'enfant',
-    illustration: 'basket-enfant',
     colorName: 'Bleu ciel',
     colorHex: '#7FA3C4',
     priceFCFA: 12500,
@@ -226,9 +226,9 @@ export const products: Product[] = [
   },
   {
     id: 'sandale-enfant-plage',
+    image: '/images/products/sandale-enfant-plage.jpg',
     name: 'Sandale Plage',
     category: 'enfant',
-    illustration: 'sandale-enfant',
     colorName: 'Jaune soleil',
     colorHex: '#E5B93C',
     priceFCFA: 9500,
@@ -237,9 +237,9 @@ export const products: Product[] = [
   },
   {
     id: 'chaussure-ecole-ecolier',
+    image: '/images/products/chaussure-ecole-ecolier.jpg',
     name: "Chaussure d'école Écolier",
     category: 'enfant',
-    illustration: 'chaussure-ecole',
     colorName: 'Noir',
     colorHex: '#26221E',
     priceFCFA: 14000,
@@ -247,9 +247,9 @@ export const products: Product[] = [
   },
   {
     id: 'botte-pluie-arc-en-ciel',
+    image: '/images/products/botte-pluie-arc-en-ciel.jpg',
     name: 'Botte de pluie Arc-en-ciel',
     category: 'enfant',
-    illustration: 'botte-pluie',
     colorName: 'Vert prairie',
     colorHex: '#5B8C4E',
     priceFCFA: 13000,
@@ -417,7 +417,7 @@ export const legalPages: Record<'mentionsLegales' | 'confidentialite' | 'cgv', L
         id: 'propriete-intellectuelle',
         title: 'Propriété intellectuelle',
         paragraphs: [
-          "La marque « Soleya », le contenu du site, les textes et les illustrations (SVG) sont la propriété exclusive de Soleya SARL. Toute reproduction, représentation ou exploitation, totale ou partielle, sans autorisation écrite préalable est interdite et constitue une contrefaçon au sens des textes en vigueur.",
+          "La marque « Soleya », le contenu du site et les textes sont la propriété exclusive de Soleya SARL. Les photographies des produits servent d'illustration et proviennent de banques d'images libres de droits (Pexels) ; elles sont à remplacer par les photos réelles des modèles avant mise en production. Toute reproduction, représentation ou exploitation, totale ou partielle, sans autorisation écrite préalable est interdite et constitue une contrefaçon au sens des textes en vigueur.",
         ],
       },
     ],
@@ -447,7 +447,7 @@ export const legalPages: Record<'mentionsLegales' | 'confidentialite' | 'cgv', L
         id: 'polices-ressources',
         title: 'Polices et ressources',
         paragraphs: [
-          'Les polices de caractères sont auto-hébergées (aucun appel à Google Fonts ou autre CDN au moment de l’affichage). Les illustrations sont des SVG embarqués.',
+          'Les polices de caractères et les photographies des produits sont auto-hébergées (aucun appel à Google Fonts ou à un CDN d’images au moment de l’affichage). Les photographies sont issues de la banque d’images libres de droits Pexels.',
         ],
       },
       {
