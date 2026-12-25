@@ -1123,6 +1123,7 @@ document.getElementById('panelClose').addEventListener('click', () => { panel.cl
 
 /* message direct : POST /api/chat -> `hermes -p <agent> chat -Q -q <msg>` (session reprise) */
 const chats = {};
+const localChat = {};
 const chatBusy = {};
 async function loadHistory(name) {
   if (chatBusy[name]) return;
@@ -1134,8 +1135,13 @@ async function loadHistory(name) {
       who: ['me', 'action', 'from', 'to'].includes(m.who) ? m.who : 'agent',
       text: m.text || '', from: m.from || '', to: m.to || '',
     }));
-    if (JSON.stringify(next) !== JSON.stringify(chats[name] || [])) {
-      chats[name] = next;
+    const local = localChat[name] || [];
+    const merged = next.slice();
+    for (const m of local) {
+      if (!merged.some((x) => x.who === m.who && x.text === m.text)) merged.push(m);
+    }
+    if (JSON.stringify(merged) !== JSON.stringify(chats[name] || [])) {
+      chats[name] = merged;
       if (openName === name) renderChat(name);
     }
   } catch (e) { /* hors ligne : on garde l'existant */ }
@@ -1226,6 +1232,12 @@ function watchTask(id, target) {
   const show = (text, ok) => {
     if (box) { box.textContent = text; box.className = 'msg ' + (ok ? 'ok' : 'err'); }
     showOnScreen(target, text, 30000, 4000);
+    if (openName === target) {
+      const list = (chats[target] = chats[target] || []);
+      list.push({ who: 'agent', text });
+      renderChat(target);
+    }
+    (localChat[target] = localChat[target] || []).push({ who: 'agent', text });
   };
   const poll = async () => {
     try {

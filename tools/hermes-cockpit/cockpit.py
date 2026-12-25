@@ -874,7 +874,7 @@ def build_fast_prompt(name: str, desk: dict, hermes: Path) -> str:
             "Tu es le chef de projet et l'orchestrateur : tu coordonnes les agents et tu réponds à l'utilisateur."
         )
     lines += [
-        "Réponds en français, direct, 1 à 2 phrases courtes sauf demande contraire.",
+        "Réponds en français, direct : une réponse courte suffit si c'est évident, développe si l'utilisateur demande des détails ou une action.",
         "Outil `confier_tache` (assignee, title, body) : crée une vraie tâche kanban pour un agent (noms exacts : "
         "default, architecte, dev-web, dev-mobile, qa, devops, secu, maintenance, media-lead, video, marketing, enseignant). "
         "Dès qu'on demande de faire faire quelque chose à un agent (vérifier, corriger, créer, tester, chercher, auditer…), "
@@ -1184,7 +1184,7 @@ def fast_chat(hermes: Path, payload: dict) -> tuple[int, dict]:
     tool_list = (TASK_TOOL + [AGENT_MESSAGE_TOOL]) if allow_tools else []
     nudged = False
     for _round in range(4):
-        req_payload = {"model": model, "messages": messages, "max_tokens": 220, "temperature": 0.4}
+        req_payload = {"model": model, "messages": messages, "max_tokens": 1200, "temperature": 0.4}
         if tool_list:
             req_payload["tools"] = tool_list
         code, data = complete(req_payload)
