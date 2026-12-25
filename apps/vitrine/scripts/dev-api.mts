@@ -6,7 +6,6 @@
 import fs from 'node:fs';
 import http from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { createHandler } from '../server/handler';
 
 const envPath = fileURLToPath(new URL('../.env', import.meta.url));
 if (fs.existsSync(envPath)) {
@@ -15,6 +14,10 @@ if (fs.existsSync(envPath)) {
     if (match) process.env[match[1]] ??= match[2].trim().replace(/^"|"$/g, '');
   }
 }
+
+// Import dynamique APRÈS le chargement de .env : en Prisma 7 le client lit
+// DATABASE_URL dès sa construction (adaptateur pg), pas à la première requête.
+const { createHandler } = await import('../server/handler');
 
 const port = Number(process.env.API_PORT ?? 8787);
 const handler = createHandler();

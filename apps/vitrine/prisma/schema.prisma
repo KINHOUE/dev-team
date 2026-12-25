@@ -1,14 +1,15 @@
 // Prisma schema — espace gérant Soleya (schéma Postgres dédié : DATABASE_URL?...&schema=soleya)
 // Partagé avec la base Neon de la Todo App mais isolé dans son propre schéma Postgres :
 // aucun `prisma db push` de apps/api ne touche ces tables.
+// Généré dans server/generated/prisma (client sans moteur Rust, Prisma 7+).
+// L'URL de connexion vit dans prisma.config.ts (CLI) et DATABASE_URL (runtime).
 generator client {
-  provider      = "prisma-client-js"
-  binaryTargets = ["native", "rhel-openssl-3.0.x", "linux-arm64-openssl-3.0.x"]
+  provider = "prisma-client"
+  output   = "../server/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 /// Article du catalogue. `id` = slug (ex. « derby-abidjan »).

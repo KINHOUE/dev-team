@@ -107,6 +107,8 @@ async function listProducts(): Promise<ApiProduct[]> {
 /** Écrit l'article (et sa photo éventuelle) dans une transaction. */
 async function saveProduct(id: string, input: ProductInput, isNew: boolean, currentImage: string | null): Promise<ApiProduct> {
   const photo = input.photoDataUrl ? decodeDataUrl(input.photoDataUrl) : null;
+  // Prisma 7 type `Bytes` = Uint8Array<ArrayBuffer> ; un Buffer Node (ArrayBufferLike) n'y est plus assignable.
+  const photoBytes = photo ? new Uint8Array(photo.bytes) : null;
   const image = photo ? `/api/image/${id}` : input.image ?? currentImage ?? '';
 
   const data = {
@@ -128,11 +130,11 @@ async function saveProduct(id: string, input: ProductInput, isNew: boolean, curr
     } else {
       saved = await tx.product.update({ where: { id }, data });
     }
-    if (photo) {
+    if (photo && photoBytes) {
       await tx.productPhoto.upsert({
         where: { productId: id },
-        create: { productId: id, mime: photo.mime, bytes: photo.bytes },
-        update: { mime: photo.mime, bytes: photo.bytes },
+        create: { productId: id, mime: photo.mime, bytes: photoBytes },
+        update: { mime: photo.mime, bytes: photoBytes },
       });
     } else if (input.image) {
       // Photo du catalogue choisie : la photo téléversée précédente n'a plus lieu d'être.

@@ -7,10 +7,8 @@
  * Usage : `npm run db:seed` (DATABASE_URL avec ?schema=soleya).
  * Idempotent : relancer ne duplique ni articles ni ventes de démo.
  */
-import { PrismaClient } from '@prisma/client';
 import { products } from '../src/content/site';
-
-const prisma = new PrismaClient();
+import { prisma } from '../server/db';
 
 /** PRNG déterministe (mulberry32) : le jeu de démo est reproductible. */
 function rng(seed: number) {
