@@ -3,7 +3,9 @@ import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-route
 import { ThemeProvider } from '@dev-team/design-system';
 import { soleyaTheme } from './theme';
 import { scrollToAnchor } from './lib/scroll';
+import { CatalogProvider } from './catalog/CatalogProvider';
 import { HomePage } from './pages/HomePage';
+import { AdminPage } from './pages/AdminPage';
 import { MentionsLegalesPage } from './pages/MentionsLegalesPage';
 import { ConfidentialitePage } from './pages/ConfidentialitePage';
 import { CgvPage } from './pages/CgvPage';
@@ -69,13 +71,16 @@ export default function App() {
           Aller au contenu
         </a>
         <ScrollManager />
-        <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/mentions-legales" element={<MentionsLegalesPage />} />
-          <Route path="/confidentialite" element={<ConfidentialitePage />} />
-          <Route path="/cgv" element={<CgvPage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        <CatalogProvider>
+          <Routes>
+            <Route path="/" element={<HomePage />} />
+            <Route path="/admin" element={<AdminPage />} />
+            <Route path="/mentions-legales" element={<MentionsLegalesPage />} />
+            <Route path="/confidentialite" element={<ConfidentialitePage />} />
+            <Route path="/cgv" element={<CgvPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </CatalogProvider>
       </BrowserRouter>
     </ThemeProvider>
   );

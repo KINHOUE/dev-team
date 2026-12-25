@@ -1,16 +1,16 @@
-import { products, type CategoryId, type Product } from '../content/site';
+import type { CategoryId, Product } from '../content/site';
 
 /** Filtre de la collection : « tous » ou une catégorie. */
 export type CatalogFilter = 'tous' | CategoryId;
 
 /** Produits visibles pour un filtre donné. */
-export function filterProducts(filter: CatalogFilter): Product[] {
+export function filterProducts(products: Product[], filter: CatalogFilter): Product[] {
   return filter === 'tous' ? products : products.filter((product) => product.category === filter);
 }
 
 /** Nombre de produits par filtre (badges des pills). */
-export function countProducts(filter: CatalogFilter): number {
-  return filterProducts(filter).length;
+export function countProducts(products: Product[], filter: CatalogFilter): number {
+  return filterProducts(products, filter).length;
 }
 
 export interface StockSummary {
@@ -29,4 +29,9 @@ export function stockSummary(product: Product): StockSummary {
     total,
     label: total === 0 || available === 0 ? null : `${available}/${total} en stock`,
   };
+}
+
+/** Un article est disponible s'il reste au moins une pointure en stock. */
+export function isAvailable(product: Product): boolean {
+  return product.sizes.some((entry) => entry.inStock);
 }

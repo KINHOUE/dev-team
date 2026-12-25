@@ -1,4 +1,5 @@
-import { identity, products } from '../../content/site';
+import { identity } from '../../content/site';
+import { useCatalog } from '../../catalog/CatalogProvider';
 import { formatFCFA } from '../../lib/format';
 import { buildGenericWhatsAppLink } from '../../lib/whatsapp';
 import { Icon } from '../ui/Icon';
@@ -19,7 +20,9 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
 
 /** Hero : pastilles de lieu, baseline, deux CTA, trois chiffres clés, produit phare mis en scène. */
 export function Hero() {
+  const { products } = useCatalog();
   const featured = products.find((product) => product.id === 'baskets-angre') ?? products[0];
+  if (!featured) return null;
 
   return (
     <section aria-labelledby="hero-title" className="relative">

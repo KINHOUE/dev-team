@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { cx } from '@dev-team/design-system';
-import { categories, products, type CategoryId } from '../../content/site';
+import { categories, type CategoryId } from '../../content/site';
+import { useCatalog } from '../../catalog/CatalogProvider';
 import { countProducts, filterProducts } from '../../lib/catalog';
 import { Reveal } from '../ui/Reveal';
 import { SectionHeading } from '../ui/SectionHeading';
@@ -8,20 +9,24 @@ import { ProductCard } from './ProductCard';
 
 type Filter = 'tous' | CategoryId;
 
-const FILTERS: { id: Filter; label: string; count: number }[] = [
-  { id: 'tous', label: 'Tous', count: countProducts('tous') },
-  ...categories.map((category) => ({
-    id: category.id as Filter,
-    label: category.label,
-    count: countProducts(category.id),
-  })),
-];
-
-/** Collection : filtres en pills numérotées et grille de cartes produit. */
+/** Collection : filtres en pills numérotées et grille de cartes produit (catalogue lu depuis l'API gérant). */
 export function Collection() {
+  const { products } = useCatalog();
   const [filter, setFilter] = useState<Filter>('tous');
 
-  const visibleProducts = useMemo(() => filterProducts(filter), [filter]);
+  const filters = useMemo(
+    () => [
+      { id: 'tous' as Filter, label: 'Tous', count: countProducts(products, 'tous') },
+      ...categories.map((category) => ({
+        id: category.id as Filter,
+        label: category.label,
+        count: countProducts(products, category.id),
+      })),
+    ],
+    [products],
+  );
+
+  const visibleProducts = useMemo(() => filterProducts(products, filter), [products, filter]);
 
   return (
     <section id="collection" aria-labelledby="collection-title" className="scroll-mt-24 py-16 sm:py-20 lg:py-24">
@@ -49,7 +54,7 @@ export function Collection() {
           aria-label="Filtrer la collection par catégorie"
           className="mt-8 flex flex-wrap gap-2"
         >
-          {FILTERS.map((item) => {
+          {filters.map((item) => {
             const active = filter === item.id;
             return (
               <button
@@ -82,13 +87,19 @@ export function Collection() {
           })}
         </div>
 
-        <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="product-grid">
-          {visibleProducts.map((product, position) => (
-            <Reveal key={product.id} className="h-full" delay={(position % 3) * 70}>
-              <ProductCard product={product} index={products.indexOf(product)} />
-            </Reveal>
-          ))}
-        </div>
+        {visibleProducts.length === 0 ? (
+          <p className="mt-10 rounded-xl border border-border bg-surface px-4 py-6 text-center text-sm text-text-muted">
+            Aucun article dans cette catégorie pour le moment.
+          </p>
+        ) : (
+          <div className="mt-8 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" data-testid="product-grid">
+            {visibleProducts.map((product, position) => (
+              <Reveal key={product.id} className="h-full" delay={(position % 3) * 70}>
+                <ProductCard product={product} index={products.indexOf(product)} />
+              </Reveal>
+            ))}
+          </div>
+        )}
       </div>
     </section>
   );

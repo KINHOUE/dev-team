@@ -18,6 +18,13 @@ export default defineConfig({
       // Autorise la lecture du design system, situé hors de apps/vitrine.
       allow: ['../..'],
     },
+    // L'API tourne en local via `npm run dev:api` (scripts/dev-api.ts) sur le port 8787.
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8787',
+        changeOrigin: false,
+      },
+    },
   },
   test: {
     environment: 'node',

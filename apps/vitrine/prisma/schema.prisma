@@ -1,0 +1,72 @@
+// Prisma schema — espace gérant Soleya (schéma Postgres dédié : DATABASE_URL?...&schema=soleya)
+// Partagé avec la base Neon de la Todo App mais isolé dans son propre schéma Postgres :
+// aucun `prisma db push` de apps/api ne touche ces tables.
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x", "linux-arm64-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Article du catalogue. `id` = slug (ex. « derby-abidjan »).
+model Product {
+  id        String   @id
+  name      String
+  category  String
+  /// Chemin local (/images/products/x.jpg) ou /api/image/<id> pour une photo téléversée.
+  image     String
+  colorName String
+  colorHex  String
+  priceFCFA Int
+  badge     String?
+  /// [{ "size": 39, "inStock": true }, ...]
+  sizes     Json
+  position  Int      @default(0)
+  archived  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  photo ProductPhoto?
+
+  @@index([archived, position])
+}
+
+/// Photo téléversée depuis l'espace gérant (une par article, remplacée à chaque envoi).
+model ProductPhoto {
+  productId String   @id
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  mime      String
+  bytes     Bytes
+  updatedAt DateTime @updatedAt
+}
+
+/// Client enregistré (fiche créée à la première vente).
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  phone     String
+  createdAt DateTime @default(now())
+
+  sales Sale[]
+}
+
+/// Vente (boutique ou WhatsApp). Montants en FCFA entiers.
+model Sale {
+  id            String    @id @default(cuid())
+  productName   String
+  category      String
+  size          Int?
+  quantity      Int       @default(1)
+  unitPriceFCFA Int
+  channel       String    @default("boutique")
+  customerId    String?
+  customer      Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  soldAt        DateTime
+  createdAt     DateTime  @default(now())
+
+  @@index([soldAt])
+  @@index([customerId])
+}
