@@ -167,6 +167,7 @@
       <textarea id="taskBody" maxlength="8000" placeholder="Description (optionnel)"></textarea>
       <button class="send" id="taskSend" type="submit">Confier la tâche</button>
       <div class="msg" id="taskMsg"></div>
+    <div class="msg" id="taskResult"></div>
     </form>
   </div>
 </aside>
@@ -1030,7 +1031,7 @@ function showOnScreen(name, text, ms = 18000, speakMs = 4000) {
   const a = agentByName(name);
   if (!a) return;
   drawAgentScreen(a);
-  a.speakUntil = t + speakMs / 1000;
+  a.speakUntil = performance.now() / 1000 + speakMs / 1000;
 }
 
 function applyDeskState(a) {
@@ -1196,6 +1197,7 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
         cur.push({ who: 'action', text: `⚒ Tâche ${act.id} confiée à ${act.assignee} (${act.status}) : ${act.title}` });
         triggerTransfer(name, act.assignee, 'task');
         showOnScreen(act.assignee, 'Nouvelle tâche : ' + act.title, 25000, 4000);
+        watchTask(act.id, act.assignee);
       }
     }
     msgEl.className = 'msg ok';
@@ -1213,6 +1215,40 @@ document.getElementById('chatForm').addEventListener('submit', async (e) => {
     poll();
   }
 });
+
+/* suivi d'une tâche confiée : résultat dans le panneau + à l'écran */
+const taskWatches = new Map();
+
+function watchTask(id, target) {
+  if (!id || taskWatches.has(id)) return;
+  const deadline = Date.now() + 15 * 60 * 1000;
+  const box = document.getElementById('taskResult');
+  const show = (text, ok) => {
+    if (box) { box.textContent = text; box.className = 'msg ' + (ok ? 'ok' : 'err'); }
+    showOnScreen(target, text, 30000, 4000);
+  };
+  const poll = async () => {
+    try {
+      const r = await fetch(COCKPIT.replace('/api/data', '/api/task/' + encodeURIComponent(id)), { cache: 'no-store' });
+      const j = await r.json().catch(() => ({ ok: false }));
+      if (j.ok && j.task) {
+        const t = j.task;
+        if (['done', 'blocked', 'crashed', 'archived'].includes(t.status)) {
+          const text = t.status === 'done'
+            ? `Tâche ${id} terminée : ${t.result || t.run_summary || 'terminée'}`
+            : `Tâche ${id} ${t.status} : ${t.error || t.run_error || t.run_summary || 'voir le board'}`;
+          show(text, t.status === 'done');
+          taskWatches.delete(id);
+          return;
+        }
+      }
+    } catch (e) { /* on réessaie */ }
+    if (Date.now() < deadline) setTimeout(poll, 3000);
+    else show('Tâche ' + id + ' toujours en cours (15 min max).', false);
+  };
+  taskWatches.set(id, poll);
+  poll();
+}
 
 /* confier une tâche depuis le chantier : POST /api/task -> hermes kanban create */
 (function fillAssignees() {
@@ -1242,7 +1278,8 @@ document.getElementById('taskForm').addEventListener('submit', async (e) => {
     const res = await r.json().catch(() => ({ ok: false, error: 'réponse illisible' }));
     if (!r.ok || !res.ok) throw new Error(res.error || ('HTTP ' + r.status));
     msg.className = 'msg ok';
-    msg.textContent = `Tâche ${res.task.id} créée (${res.task.status}) → ${target}`;
+    msg.textContent = `Tâche ${res.task.id} créée (${res.task.status}) → ${target} — suivi automatique…`;
+    watchTask(res.task.id, target);
     document.getElementById('taskTitle').value = '';
     document.getElementById('taskBody').value = '';
     // brouette : celui qui donne porte les matériaux jusqu'au destinataire

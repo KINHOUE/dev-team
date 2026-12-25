@@ -99,6 +99,37 @@ def rows(con, sql, params=()):
         return []
 
 
+def get_task_record(hermes: Path, task_id: str) -> dict | None:
+    """Une tâche + son dernier run (pour le suivi depuis le chantier)."""
+    con = connect_ro(hermes / "kanban.db")
+    if con is None:
+        return None
+    try:
+        found = rows(con, "select * from tasks where id=?", (task_id,))
+        if not found:
+            return None
+        t = found[0]
+        runs = rows(con, "select id, status, outcome, summary, error, started_at, ended_at "
+                        "from task_runs where task_id=? order by id desc limit 1", (task_id,))
+    finally:
+        con.close()
+    latest = runs[0] if runs else {}
+    return {
+        "id": t.get("id"),
+        "title": t.get("title"),
+        "assignee": t.get("assignee"),
+        "status": t.get("status"),
+        "created_at": t.get("created_at"),
+        "started_at": t.get("started_at"),
+        "completed_at": t.get("completed_at"),
+        "result": t.get("result") or "",
+        "error": t.get("last_failure_error") or "",
+        "run_status": latest.get("status") or "",
+        "run_summary": latest.get("summary") or "",
+        "run_error": latest.get("error") or "",
+    }
+
+
 def pid_alive(pid) -> bool:
     try:
         pid = int(pid)
@@ -1459,6 +1490,14 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
+        if parsed.path.startswith("/api/task/"):
+            task_id = parsed.path[len("/api/task/"):]
+            rec = get_task_record(self.hermes, task_id)
+            if not rec:
+                self._send(404, json.dumps({"ok": False, "error": "tâche introuvable"}).encode(), "application/json; charset=utf-8")
+                return
+            self._send(200, json.dumps({"ok": True, "task": rec}, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+            return
         if parsed.path in ("/", "/index.html", "/cockpit"):
             page = (HERE / "cockpit.html").read_bytes()
             self._send(200, page, "text/html; charset=utf-8")
