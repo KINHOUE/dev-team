@@ -8,11 +8,12 @@ Vite 5 + React 18 + TypeScript strict + Tailwind 3.4 + `@dev-team/design-system`
 
 ## Fonctionnalités
 
-- Accueil one-page : header collant, hero + bandeau de réassurance, collection filtrable (Tous / Homme / Femme / Enfant), boutique avec carte OSM, témoignages, FAQ, footer.
+- Accueil one-page : header collant vitreux, hero (pastilles de lieu, 3 cartes chiffres clés, produit phare en scène), bandeau de réassurance, collection filtrable en pills (Tous / Homme / Femme / Enfant), boutique avec carte OSM, témoignages (carte note moyenne), FAQ en cartes, footer.
 - 15 produits illustrés en SVG maison (coloris du produit), pointures avec ruptures grisées, CTA « Commander sur WhatsApp » pré-rempli (modèle + pointure).
-- Carte Leaflet (tuiles OpenStreetMap, attribution obligatoire, marqueur maison) avec **repli texte** (adresse + itinéraire OSM) si les tuiles ne chargent pas.
+- Pastille **Ouvert / Fermé** dans l'en-tête, calculée sur l'heure d'Abidjan (GMT, `src/lib/hours.ts`) et rafraîchie chaque minute.
+- Carte Leaflet (tuiles OpenStreetMap assombries pour le thème, attribution obligatoire, marqueur maison) avec **repli texte** (adresse + itinéraire OSM) si les tuiles ne chargent pas.
 - Pages légales : `/mentions-legales`, `/confidentialite`, `/cgv` (rewrite SPA Vercel).
-- Thème Soleya (papier crème, encre, terre cuite) via `resolveTheme` du design system ; aucune couleur en dur dans les composants.
+- Thème Soleya **sombre « cockpit »** (bleu-nuit `#0B0D17`, cartes en dégradé vertical, terre cuite lumineuse) inspiré du Cockpit Hermes, via `resolveTheme` du design system ; aucune couleur en dur dans les composants.
 - Police de titres **Fraunces** auto-hébergée (`src/assets/fonts/`, licence OFL) — aucun appel Google Fonts/CDN au runtime.
 - Aucun backend, aucune base de données, pas de panier/paiement, pas de PWA.
 
@@ -32,7 +33,7 @@ npm run dev          # http://localhost:5174
 | `npm run build` | `tsc --noEmit && vite build` (prebuild : synchro design system) |
 | `npm run preview` | Sert le build sur http://localhost:4173 |
 | `npm run typecheck` | `tsc --noEmit` (strict) |
-| `npm test` | Tests Vitest (thème, contenu, WhatsApp, coloris) |
+| `npm test` | Tests Vitest (thème + contrastes, contenu, WhatsApp, coloris, horaires/statut d'ouverture) |
 
 `predev` / `prebuild` lancent `scripts/sync-design-system.mjs` : en local il recopie `packages/design-system/{src,tailwind.config.ts,package.json,tsconfig.json}` vers `apps/vitrine/design-system` ; sur Vercel (dépôt tronqué à `apps/vitrine`) il sort en 0 et la copie vendorisée est utilisée telle quelle.
 **Ne jamais éditer `apps/vitrine/design-system` à la main.**
@@ -62,9 +63,9 @@ src/
 │   └── ui/                  # Icon, Logo, ProductIllustration, Rating, SectionHeading
 ├── content/site.ts          # 100 % du contenu éditable
 ├── illustrations/           # 15 SVG maison + registre
-├── lib/                     # whatsapp, format, color, scroll
+├── lib/                     # whatsapp, hours (statut Ouvert/Fermé), format, color, scroll
 ├── pages/                   # HomePage + 3 pages légales
-└── test/                    # Vitest : theme, content, whatsapp
+└── test/                    # Vitest : theme, content, whatsapp, hours (26 tests)
 ```
 
 ## Limites connues

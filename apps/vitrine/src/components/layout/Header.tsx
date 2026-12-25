@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { IconButton, cx } from '@dev-team/design-system';
 import { identity } from '../../content/site';
+import { shopStatus } from '../../lib/hours';
 import { buildTelLink } from '../../lib/whatsapp';
 import { Icon } from '../ui/Icon';
 import { Logo } from '../ui/Logo';
@@ -13,7 +14,42 @@ const NAV_ITEMS = [
   { hash: '#faq', label: 'FAQ' },
 ];
 
-/** En-tête collant : logotype, navigation par ancres, CTA « Appeler », menu mobile. */
+const NAV_PILL =
+  'inline-flex min-h-touch items-center rounded-lg border border-transparent px-3 text-[13px] font-medium text-text-muted transition-colors hover:border-border hover:bg-surface-raised hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent';
+
+/** Pastille « Ouvert / Fermé » calculée sur l'heure d'Abidjan (GMT). */
+function StatusPill({ className }: { className?: string }) {
+  const [status, setStatus] = useState(() => shopStatus());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setStatus(shopStatus()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  return (
+    <span
+      className={cx(
+        'inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-text-muted',
+        className,
+      )}
+      data-testid="shop-status"
+      data-open={status.open ? 'true' : 'false'}
+    >
+      <span
+        aria-hidden="true"
+        className={cx(
+          'h-2 w-2 rounded-full',
+          status.open ? 'bg-success shadow-[0_0_8px] shadow-success' : 'bg-danger',
+        )}
+      />
+      <span>
+        <span className="font-semibold text-text">{status.label}</span> · {status.detail}
+      </span>
+    </span>
+  );
+}
+
+/** En-tête collant vitreux : logotype, onglets-pills, pastille d'ouverture, CTA « Appeler », menu mobile. */
 export function Header() {
   const [open, setOpen] = useState(false);
   const location = useLocation();
@@ -35,11 +71,11 @@ export function Header() {
   const tel = buildTelLink();
 
   return (
-    <header className="sticky top-0 z-40 border-b border-border bg-surface/95 backdrop-blur supports-[backdrop-filter]:bg-surface/90">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-4 px-4 sm:h-20 sm:px-6">
+    <header className="sticky top-0 z-40 border-b border-border bg-background/75 backdrop-blur-md">
+      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:h-[72px] sm:px-6">
         <Link
           to="/"
-          className="inline-flex min-h-touch items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+          className="inline-flex min-h-touch items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background"
           aria-label={`${identity.brand} — retour à l'accueil`}
           onClick={() => setOpen(false)}
         >
@@ -49,19 +85,11 @@ export function Header() {
         <nav aria-label="Navigation principale" className="hidden items-center gap-1 md:flex">
           {NAV_ITEMS.map((item) =>
             isHome ? (
-              <a
-                key={item.hash}
-                href={item.hash}
-                className="inline-flex min-h-touch items-center rounded-sm px-3 text-sm font-medium text-text-muted transition-colors hover:bg-background hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
+              <a key={item.hash} href={item.hash} className={NAV_PILL}>
                 {item.label}
               </a>
             ) : (
-              <Link
-                key={item.hash}
-                to={`/${item.hash}`}
-                className="inline-flex min-h-touch items-center rounded-sm px-3 text-sm font-medium text-text-muted transition-colors hover:bg-background hover:text-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
-              >
+              <Link key={item.hash} to={`/${item.hash}`} className={NAV_PILL}>
                 {item.label}
               </Link>
             ),
@@ -69,9 +97,11 @@ export function Header() {
         </nav>
 
         <div className="flex items-center gap-2">
+          <StatusPill className="hidden lg:inline-flex" />
+
           <a
             href={tel}
-            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-sm bg-accent px-4 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface sm:px-5"
+            className="inline-flex min-h-touch items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-contrast shadow-[0_8px_24px_-10px] shadow-accent transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:px-5"
           >
             <Icon name="phone" className="h-4 w-4" />
             Appeler
@@ -118,10 +148,11 @@ export function Header() {
               ),
             )}
           </nav>
+          <StatusPill className="mt-4" />
           <a
             href={tel}
             className={cx(
-              'mt-4 inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-sm',
+              'mt-3 inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-lg',
               'bg-accent px-5 text-sm font-semibold text-accent-contrast hover:bg-accent-hover',
             )}
           >

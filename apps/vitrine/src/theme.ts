@@ -1,37 +1,43 @@
 import { resolveTheme, type ThemeConfig } from '@dev-team/design-system';
 
 /**
- * Thème Soleya — retail éditorial chaleureux (papier crème, encre profonde, terre cuite).
- * SEUL fichier autorisé à contenir les hex du thème avec src/content/site.ts (coloris produits).
+ * Thème Soleya — « cockpit » sombre : bleu-nuit profond, cartes en dégradé
+ * vertical, accent terre cuite lumineux (la marque reste chaude).
+ * Inspiré du Cockpit Hermes (fond #0B0D17, cartes #12141F / #171A28, accent vif).
+ * SEUL fichier autorisé à contenir les hex du thème avec src/content/site.ts
+ * (coloris produits). Les composants consomment les rôles sémantiques.
  *
  * `ThemeProvider` attend une ThemeConfig (pas un ResolvedTheme) : on exporte donc
  * la config pour l'app, et le thème résolu pour les tests / l'audit de contraste.
  */
 export const soleyaTheme: ThemeConfig = {
   name: 'soleya',
-  mode: 'light',
+  mode: 'dark',
   accent: 'amber',
   overrides: {
-    background: '#F6F1E7',
-    surface: '#FCF9F2',
-    surfaceRaised: '#FFFFFF',
-    text: '#1C1917',
-    textMuted: '#5C5246',
-    border: '#E4D9C5',
-    borderStrong: '#6E6355',
-    accent: '#B4451F',
-    accentHover: '#963A1A',
-    accentMuted: '#8A3415',
-    accentSoft: '#F4DFD2',
+    background: '#0B0D17',
+    surface: '#12141F',
+    surfaceRaised: '#171A28',
+    text: '#F4F4F5',
+    textMuted: '#98A2B8',
+    border: '#232A3B',
+    borderStrong: '#6B7590',
+    // Terre cuite lisible sur fond sombre, texte blanc à 4.6:1 (AA).
+    accent: '#CC4A1B',
+    accentHover: '#B04015',
+    // Version claire de l'accent : sur-titres, icônes, mises en avant (10.5:1).
+    accentMuted: '#FFB38A',
+    // Fond teinté sombre (pastilles, zones d'info) — texte clair à 15:1.
+    accentSoft: '#2B1A12',
     accentContrast: '#FFFFFF',
-    success: '#2C7437',
-    successSoft: '#DFF0E2',
-    warning: '#8B5A0B',
-    warningSoft: '#F7EBCB',
-    danger: '#B3261E',
-    dangerSoft: '#F6DAD7',
-    info: '#2A5F8A',
-    infoSoft: '#D9E7F2',
+    success: '#4ADE80',
+    successSoft: '#0F2A1A',
+    warning: '#F59E0B',
+    warningSoft: '#2E2008',
+    danger: '#F87171',
+    dangerSoft: '#2E1414',
+    info: '#38BDF8',
+    infoSoft: '#0E2233',
   },
 };
 

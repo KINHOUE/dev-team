@@ -12,7 +12,7 @@ interface ProductCardProps {
   index: number;
 }
 
-/** Carte produit : illustration, infos, sélecteur de pointures, CTA WhatsApp. */
+/** Carte produit sombre : visuel avec halo, pastille de statut, pointures en puces, CTA WhatsApp. */
 export function ProductCard({ product, index }: ProductCardProps) {
   const [selectedSize, setSelectedSize] = useState<number | null>(null);
   const categoryLabel = categories.find((category) => category.id === product.category)?.label ?? product.category;
@@ -21,56 +21,63 @@ export function ProductCard({ product, index }: ProductCardProps) {
 
   return (
     <article
-      className="flex flex-col overflow-hidden rounded-sm border border-border bg-surface transition-colors hover:border-border-strong"
+      className="flex flex-col overflow-hidden rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface transition-colors hover:border-accent/50"
       data-product-id={product.id}
     >
-      <div className="relative flex h-56 items-center justify-center overflow-hidden border-b border-border bg-background px-6 py-5">
+      <div className="relative flex h-56 items-center justify-center overflow-hidden border-b border-border px-6 py-5">
         <span
           aria-hidden="true"
-          className="absolute left-3 top-2 font-serif text-4xl font-bold leading-none text-border select-none"
+          className="pointer-events-none absolute inset-0"
+          style={{
+            background:
+              'radial-gradient(260px 170px at 50% 55%, rgb(var(--ds-accent) / 0.18), transparent 72%)',
+          }}
+        />
+        <span
+          aria-hidden="true"
+          className="absolute left-3 top-2.5 font-mono text-xs font-semibold tracking-[0.1em] text-text-muted/70"
         >
           {String(index + 1).padStart(2, '0')}
         </span>
         {product.badge ? (
           <span
             className={cx(
-              'absolute right-3 top-3 z-10 inline-flex items-center rounded-sm px-2.5 py-1 text-xs font-semibold uppercase tracking-wider',
+              'absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em]',
               product.badge === 'Nouveauté'
-                ? 'bg-accent text-accent-contrast'
-                : 'bg-danger-soft text-danger',
+                ? 'border-accent bg-accent text-accent-contrast'
+                : 'border-danger/40 bg-danger/15 text-danger',
             )}
           >
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-current" />
             {product.badge}
           </span>
         ) : null}
-        <ProductIllustration product={product} className="block h-full w-full max-w-[270px]" />
+        <ProductIllustration product={product} className="relative block h-full w-full max-w-[260px]" />
       </div>
 
-      <div className="flex flex-1 flex-col gap-4 p-5">
+      <div className="flex flex-1 flex-col gap-3.5 p-5">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-text-muted">{categoryLabel}</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-accent-muted">{categoryLabel}</p>
           <h3 className="mt-1 font-serif text-xl font-bold leading-snug tracking-[-0.01em] text-text">{product.name}</h3>
-          <p className="mt-2 flex items-center gap-2 text-sm text-text-muted">
+          <p className="mt-1.5 flex items-center gap-2 text-[13px] text-text-muted">
             <span
               aria-hidden="true"
-              className="inline-block h-3.5 w-3.5 shrink-0 rounded-sm border border-border-strong"
+              className="inline-block h-3.5 w-3.5 shrink-0 rounded-full border border-border-strong/70"
               style={{ backgroundColor: product.colorHex }}
             />
             {product.colorName}
           </p>
         </div>
 
-        <p className="text-lg font-semibold text-text">{formatFCFA(product.priceFCFA)}</p>
+        <p className="font-sans text-2xl font-extrabold tracking-[-0.02em] text-text tabular-nums">
+          {formatFCFA(product.priceFCFA)}
+        </p>
 
         <div>
-          <p id={`sizes-label-${product.id}`} className="text-xs font-semibold uppercase tracking-[0.16em] text-text-muted">
+          <p id={`sizes-label-${product.id}`} className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">
             Pointures
           </p>
-          <div
-            role="group"
-            aria-labelledby={`sizes-label-${product.id}`}
-            className="mt-2 flex flex-wrap gap-2"
-          >
+          <div role="group" aria-labelledby={`sizes-label-${product.id}`} className="mt-2 flex flex-wrap gap-1.5">
             {product.sizes.map(({ size, inStock }) => {
               const selected = selectedSize === size && inStock;
               return (
@@ -83,13 +90,13 @@ export function ProductCard({ product, index }: ProductCardProps) {
                   title={inStock ? `Pointure ${size}` : `Pointure ${size} — rupture`}
                   onClick={() => setSelectedSize(size)}
                   className={cx(
-                    'inline-flex min-h-touch min-w-touch items-center justify-center rounded-sm border px-2 text-sm font-medium transition-colors',
+                    'inline-flex min-h-touch min-w-touch items-center justify-center rounded-lg border px-2 text-[13px] font-semibold tabular-nums transition-colors',
                     'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface',
                     !inStock || fullyOutOfStock
-                      ? 'cursor-not-allowed border-border bg-surface text-text-muted line-through opacity-70'
+                      ? 'cursor-not-allowed border-border bg-background text-text-muted/60 line-through'
                       : selected
                         ? 'border-accent bg-accent text-accent-contrast'
-                        : 'border-border-strong bg-surface text-text hover:border-accent hover:text-accent-muted',
+                        : 'border-border-strong/70 bg-surface-raised text-text hover:border-accent-muted hover:text-accent-muted',
                   )}
                 >
                   {size}
@@ -101,7 +108,7 @@ export function ProductCard({ product, index }: ProductCardProps) {
 
         <div className="mt-auto pt-1">
           {fullyOutOfStock ? (
-            <p className="flex min-h-touch items-center justify-center rounded-sm border border-border bg-background px-4 text-center text-sm font-medium text-text-muted">
+            <p className="flex min-h-touch items-center justify-center rounded-lg border border-dashed border-border-strong/50 bg-background px-4 text-center text-sm font-medium text-text-muted">
               Réassort prochainement
             </p>
           ) : whatsappHref ? (
@@ -110,7 +117,7 @@ export function ProductCard({ product, index }: ProductCardProps) {
               target="_blank"
               rel="noopener noreferrer"
               data-testid={`whatsapp-${product.id}`}
-              className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-sm bg-accent px-4 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              className="inline-flex min-h-touch w-full items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-accent-contrast shadow-[0_8px_24px_-12px] shadow-accent transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
               <Icon name="whatsapp" className="h-4 w-4" />
               Commander sur WhatsApp
@@ -120,11 +127,11 @@ export function ProductCard({ product, index }: ProductCardProps) {
               <button
                 type="button"
                 disabled
-                className="inline-flex min-h-touch w-full cursor-not-allowed items-center justify-center rounded-sm border border-border bg-background px-4 text-sm font-medium text-text-muted disabled:pointer-events-none"
+                className="inline-flex min-h-touch w-full cursor-not-allowed items-center justify-center rounded-lg border border-border bg-background/60 px-4 text-sm font-medium text-text-muted disabled:pointer-events-none"
               >
                 Choisissez une pointure
               </button>
-              <p className="mt-2 text-center text-xs text-text-muted">
+              <p className="mt-2 text-center text-[11px] leading-snug text-text-muted">
                 Sélectionnez votre pointure pour ouvrir WhatsApp avec le message pré-rempli.
               </p>
             </>

@@ -20,7 +20,7 @@ function RichText({ text }: { text: string }): ReactNode {
 }
 
 const BACK_BUTTON =
-  'inline-flex min-h-touch items-center justify-center gap-2 rounded-sm bg-accent px-5 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background';
+  'inline-flex min-h-touch items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-contrast shadow-[0_8px_24px_-12px] shadow-accent transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-background';
 
 /** Gabarit commun des 3 pages légales : titre, sommaire, contenu, bouton retour. */
 export function LegalPage({ content }: { content: LegalPageContent }) {
@@ -29,7 +29,7 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
   }, [content.title]);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-text">
+    <div className="flex min-h-screen flex-col bg-transparent text-text">
       <Header />
 
       <main id="contenu" className="flex-1">
@@ -39,15 +39,18 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
             Retour à l’accueil
           </Link>
 
-          <p className="mt-8 text-xs font-semibold uppercase tracking-[0.18em] text-accent-muted">Informations légales</p>
-          <h1 className="mt-3 font-serif text-4xl font-bold leading-[1.1] tracking-[-0.01em] text-text sm:text-5xl">
+          <p className="mt-8 flex w-fit items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-accent-muted">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-accent" />
+            Informations légales
+          </p>
+          <h1 className="mt-3 font-serif text-4xl font-bold leading-[1.1] tracking-[-0.02em] text-text sm:text-5xl">
             {content.title}
           </h1>
           <p className="mt-3 text-sm text-text-muted">Dernière mise à jour : {content.updated}</p>
 
           <div
             role="note"
-            className="mt-6 flex items-start gap-3 rounded-sm border border-accent-muted/30 bg-accent-soft p-4 text-sm leading-relaxed text-text"
+            className="mt-6 flex items-start gap-3 rounded-xl border border-accent/35 bg-accent-soft p-4 text-sm leading-relaxed text-text"
           >
             <Icon name="info" className="mt-0.5 h-5 w-5 shrink-0 text-accent-muted" />
             <p>
@@ -55,14 +58,14 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
             </p>
           </div>
 
-          <nav aria-label="Sommaire" className="mt-8 rounded-sm border border-border bg-surface p-5 sm:p-6">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">Sommaire</h2>
+          <nav aria-label="Sommaire" className="mt-8 rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface p-5 sm:p-6">
+            <h2 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">Sommaire</h2>
             <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm marker:text-text-muted">
               {content.sections.map((section) => (
                 <li key={section.id}>
                   <a
                     href={`#${section.id}`}
-                    className="inline-flex min-h-touch items-center text-text underline decoration-border-strong underline-offset-4 transition-colors hover:text-accent-muted hover:decoration-accent-muted"
+                    className="inline-flex min-h-touch items-center text-text underline decoration-border-strong/60 underline-offset-4 transition-colors hover:text-accent-muted hover:decoration-accent-muted"
                   >
                     {section.title}
                   </a>
@@ -95,7 +98,7 @@ export function LegalPage({ content }: { content: LegalPageContent }) {
               Une question sur cette page ? Écrivez-nous à{' '}
               <a
                 href={`mailto:${identity.email}`}
-                className="font-medium text-text underline decoration-border-strong underline-offset-4 hover:text-accent-muted"
+                className="font-medium text-text underline decoration-border-strong/60 underline-offset-4 hover:text-accent-muted"
               >
                 {identity.email}
               </a>

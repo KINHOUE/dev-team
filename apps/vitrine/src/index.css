@@ -25,13 +25,28 @@
     min-height: 100%;
   }
 
+  html {
+    color-scheme: dark;
+  }
+
+  /* Fond bleu-nuit + halo accent en haut à droite (signature du Cockpit Hermes). */
   body {
     margin: 0;
     background-color: rgb(var(--ds-background));
+    background-image:
+      radial-gradient(900px 520px at 85% -10%, rgb(var(--ds-accent) / 0.18), transparent 70%),
+      radial-gradient(700px 420px at -5% 12%, rgb(var(--ds-info) / 0.07), transparent 70%);
+    background-attachment: fixed;
+    background-repeat: no-repeat;
     color: rgb(var(--ds-text));
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
     overflow-x: hidden;
+  }
+
+  ::selection {
+    background: rgb(var(--ds-accent) / 0.35);
+    color: rgb(var(--ds-text));
   }
 
   h1,
@@ -63,11 +78,11 @@
 }
 
 .leaflet-popup-content-wrapper {
-  border-radius: 6px;
+  border-radius: 12px;
   border: 1px solid rgb(var(--ds-border));
   background: rgb(var(--ds-surface));
   color: rgb(var(--ds-text));
-  box-shadow: 0 4px 12px -2px rgb(0 0 0 / 0.25);
+  box-shadow: 0 12px 32px -4px rgb(0 0 0 / 0.6);
 }
 
 .leaflet-popup-tip {
@@ -89,7 +104,7 @@
   height: 44px !important;
   line-height: 44px !important;
   font-size: 20px !important;
-  background: rgb(var(--ds-surface)) !important;
+  background: rgb(var(--ds-surface-raised)) !important;
   color: rgb(var(--ds-text)) !important;
   border-color: rgb(var(--ds-border)) !important;
 }
@@ -113,6 +128,16 @@
   border: 0;
 }
 
+/* Tuiles OSM légèrement assombries pour s'accorder au thème sombre. */
+.leaflet-tile-pane {
+  filter: brightness(0.85) contrast(1.05) saturate(0.9);
+}
+
 section[id] {
   scroll-margin-top: 5.5rem;
+}
+
+/* Barre de défilement discrète, accordée au thème sombre. */
+* {
+  scrollbar-color: rgb(var(--ds-border-strong) / 0.6) transparent;
 }

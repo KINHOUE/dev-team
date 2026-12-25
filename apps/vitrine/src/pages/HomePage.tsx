@@ -16,7 +16,7 @@ export function HomePage() {
   }, []);
 
   return (
-    <div className="flex min-h-screen flex-col bg-background text-text">
+    <div className="flex min-h-screen flex-col bg-transparent text-text">
       <Header />
       <main id="contenu" className="flex-1">
         <Hero />

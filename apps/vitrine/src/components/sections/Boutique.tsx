@@ -10,6 +10,8 @@ import { SectionHeading } from '../ui/SectionHeading';
 const OSM_ATTRIBUTION =
   '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors';
 
+const INFO_CARD = 'rounded-xl border border-border bg-gradient-to-b from-surface-raised to-surface';
+
 /** Marqueur maison (épingle terre cuite, losange crème) — pas d'image externe. */
 const markerIcon = L.divIcon({
   className: 'soleya-marker',
@@ -24,9 +26,9 @@ function MapFallback() {
   return (
     <div
       data-testid="map-fallback"
-      className="flex h-full flex-col justify-center gap-3 border border-dashed border-border-strong bg-background p-6 sm:p-8"
+      className="flex h-full flex-col justify-center gap-3 border border-dashed border-border-strong/60 bg-background p-6 sm:p-8"
     >
-      <span className="flex h-11 w-11 items-center justify-center rounded-sm border border-border bg-surface text-accent-muted">
+      <span className="flex h-11 w-11 items-center justify-center rounded-lg border border-accent/30 bg-accent/15 text-accent-muted">
         <Icon name="pin" className="h-5 w-5" />
       </span>
       <p className="font-serif text-xl font-bold text-text">La carte n’a pas pu être chargée.</p>
@@ -37,7 +39,7 @@ function MapFallback() {
         href={osrmDirectionsUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="inline-flex min-h-touch items-center gap-2 self-start text-sm font-semibold text-accent-muted underline underline-offset-4 hover:text-accent"
+        className="inline-flex min-h-touch items-center gap-2 self-start text-sm font-semibold text-accent-muted underline underline-offset-4 hover:text-text"
       >
         <Icon name="external" className="h-4 w-4" />
         Itinéraire sur OpenStreetMap
@@ -61,7 +63,7 @@ export function Boutique() {
   }, [mapFailed]);
 
   return (
-    <section id="boutique" aria-labelledby="boutique-title" className="scroll-mt-24 border-y border-border bg-surface py-16 sm:py-20 lg:py-24">
+    <section id="boutique" aria-labelledby="boutique-title" className="scroll-mt-24 border-y border-border bg-surface/50 py-16 sm:py-20 lg:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
         <SectionHeading
           id="boutique-title"
@@ -70,9 +72,9 @@ export function Boutique() {
           description="Poussez la porte à Angré 8e Tranche : tous les modèles disponibles sont là pour être essayés."
         />
 
-        <div className="mt-8 grid gap-8 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+        <div className="mt-8 grid gap-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-10">
           <div
-            className="h-[380px] overflow-hidden rounded-sm border border-border bg-background sm:h-[460px]"
+            className="relative h-[380px] overflow-hidden rounded-xl border border-border bg-background sm:h-[460px]"
             data-testid="map-wrapper"
           >
             {mapFailed ? (
@@ -109,11 +111,11 @@ export function Boutique() {
             )}
           </div>
 
-          <div className="flex flex-col gap-6">
-            <div>
-              <h3 className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">Adresse</h3>
-              <p className="mt-3 flex items-start gap-3 text-base leading-relaxed text-text">
-                <Icon name="pin" className="mt-0.5 h-5 w-5 shrink-0 text-accent" />
+          <div className="flex flex-col gap-4">
+            <div className={`${INFO_CARD} p-5`}>
+              <h3 className="text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted">Adresse</h3>
+              <p className="mt-3 flex items-start gap-3 text-sm leading-relaxed text-text">
+                <Icon name="pin" className="mt-0.5 h-5 w-5 shrink-0 text-accent-muted" />
                 <span>
                   {identity.address}
                   <br />
@@ -122,11 +124,11 @@ export function Boutique() {
               </p>
             </div>
 
-            <ul className="flex flex-col gap-1 border-t border-border pt-4">
+            <ul className={`${INFO_CARD} flex flex-col gap-0.5 p-2`}>
               <li>
                 <a
                   href={buildTelLink()}
-                  className="inline-flex min-h-touch items-center gap-3 text-sm font-medium text-text transition-colors hover:text-accent-muted"
+                  className="inline-flex min-h-touch w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text transition-colors hover:bg-background hover:text-accent-muted"
                 >
                   <Icon name="phone" className="h-5 w-5 text-accent-muted" />
                   {identity.phoneDisplay}
@@ -137,7 +139,7 @@ export function Boutique() {
                   href={buildGenericWhatsAppLink()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex min-h-touch items-center gap-3 text-sm font-medium text-text transition-colors hover:text-accent-muted"
+                  className="inline-flex min-h-touch w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text transition-colors hover:bg-background hover:text-accent-muted"
                 >
                   <Icon name="whatsapp" className="h-5 w-5 text-accent-muted" />
                   Écrire sur WhatsApp
@@ -146,7 +148,7 @@ export function Boutique() {
               <li>
                 <a
                   href={`mailto:${identity.email}`}
-                  className="inline-flex min-h-touch items-center gap-3 text-sm font-medium text-text transition-colors hover:text-accent-muted"
+                  className="inline-flex min-h-touch w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-text transition-colors hover:bg-background hover:text-accent-muted"
                 >
                   <Icon name="mail" className="h-5 w-5 text-accent-muted" />
                   {identity.email}
@@ -154,16 +156,16 @@ export function Boutique() {
               </li>
             </ul>
 
-            <div className="rounded-sm border border-border bg-background p-4">
+            <div className={`${INFO_CARD} p-5`}>
               <h3 className="flex items-center gap-2 text-sm font-semibold text-text">
-                <Icon name="clock" className="h-4 w-4 text-accent" />
+                <Icon name="clock" className="h-4 w-4 text-accent-muted" />
                 Horaires d’ouverture
               </h3>
-              <dl className="mt-3 space-y-2 text-sm">
+              <dl className="mt-2 divide-y divide-border text-sm">
                 {identity.hours.map((slot) => (
-                  <div key={slot.days} className="flex items-baseline justify-between gap-4">
+                  <div key={slot.days} className="flex items-baseline justify-between gap-4 py-2">
                     <dt className="text-text-muted">{slot.days}</dt>
-                    <dd className="font-medium text-text">{slot.time}</dd>
+                    <dd className="font-semibold text-text tabular-nums">{slot.time}</dd>
                   </div>
                 ))}
               </dl>
@@ -173,12 +175,12 @@ export function Boutique() {
               href={osrmDirectionsUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-touch items-center justify-center gap-2 rounded-sm bg-accent px-5 text-sm font-semibold text-accent-contrast transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
+              className="inline-flex min-h-touch items-center justify-center gap-2 rounded-lg bg-accent px-5 text-sm font-semibold text-accent-contrast shadow-[0_8px_24px_-10px] shadow-accent transition-colors hover:bg-accent-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface"
             >
               Itinéraire sur OpenStreetMap
               <Icon name="external" className="h-4 w-4" />
             </a>
-            <p className="text-xs text-text-muted">
+            <p className="text-xs leading-relaxed text-text-muted">
               La carte est fournie par OpenStreetMap ; sans connexion, l’adresse et le lien d’itinéraire restent
               accessibles.
             </p>

@@ -26,12 +26,14 @@ const EXPECTED_ROLES = [
 ] as const;
 
 describe('thème Soleya', () => {
-  it('est résolu en mode clair avec accent amber', () => {
+  it('est résolu en mode sombre avec accent amber (thème « cockpit »)', () => {
     expect(soleyaTheme.name).toBe('soleya');
-    expect(soleyaTheme.mode).toBe('light');
+    expect(soleyaTheme.mode).toBe('dark');
     expect(soleyaTheme.accent).toBe('amber');
-    expect(soleya.mode).toBe('light');
+    expect(soleya.mode).toBe('dark');
     expect(soleya.tokens.accent).toBe(soleyaTheme.overrides?.accent);
+    // Base bleu-nuit du Cockpit Hermes.
+    expect(soleya.tokens.background.toLowerCase()).toBe('#0b0d17');
   });
 
   it('passe auditTheme sans aucun échec', () => {

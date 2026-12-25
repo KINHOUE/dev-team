@@ -10,7 +10,9 @@ const LEGAL_LINKS = [
   { to: legalPages.cgv.path, label: 'Conditions générales de vente' },
 ];
 
-/** Pied de page : coordonnées, navigation légale, mention finale. */
+const MICRO_LABEL = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-text-muted';
+
+/** Pied de page : identité, navigation légale, contact. */
 export function Footer() {
   return (
     <footer className="border-t border-border bg-background">
@@ -19,7 +21,7 @@ export function Footer() {
           <div>
             <Link
               to="/"
-              className="inline-flex min-h-touch items-center rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+              className="inline-flex min-h-touch items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
             >
               <Logo showTagline />
             </Link>
@@ -28,20 +30,20 @@ export function Footer() {
               {identity.hours.map((slot) => (
                 <li key={slot.days} className="flex flex-wrap gap-x-2">
                   <span className="font-medium text-text">{slot.days} :</span>
-                  <span>{slot.time}</span>
+                  <span className="tabular-nums">{slot.time}</span>
                 </li>
               ))}
             </ul>
           </div>
 
           <div>
-            <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">Informations légales</h2>
+            <h2 className={MICRO_LABEL}>Informations légales</h2>
             <ul className="mt-3 flex flex-col">
               {LEGAL_LINKS.map((link) => (
                 <li key={link.to}>
                   <Link
                     to={link.to}
-                    className="inline-flex min-h-touch items-center text-sm text-text underline decoration-border-strong underline-offset-4 transition-colors hover:text-accent-muted hover:decoration-accent-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
+                    className="inline-flex min-h-touch items-center text-sm text-text-muted underline decoration-border-strong/60 underline-offset-4 transition-colors hover:text-accent-muted hover:decoration-accent-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
                   >
                     {link.label}
                   </Link>
@@ -51,7 +53,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-text-muted">Nous contacter</h2>
+            <h2 className={MICRO_LABEL}>Nous contacter</h2>
             <ul className="mt-3 flex flex-col text-sm">
               <li>
                 <a
@@ -86,7 +88,7 @@ export function Footer() {
           </div>
         </div>
 
-        <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-sm text-text-muted sm:flex-row sm:items-center sm:justify-between">
+        <div className="mt-10 flex flex-col gap-2 border-t border-border pt-6 text-xs text-text-muted sm:flex-row sm:items-center sm:justify-between">
           <p>{footerMention}</p>
           <p>
             {identity.address.split(',')[0]} · {identity.city}
