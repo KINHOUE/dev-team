@@ -38,6 +38,7 @@ dev-team/
 - **Jamais de couleur, espacement, rayon ou police en dur** dans une app : uniquement les rôles sémantiques (`background`, `surface`, `text`, `accent`, `success`…).
 - Thèmes : `dark`, `light`, `ocean`, `forest`, `sunset`, `rose`, `violet`. Un projet choisit le sien, ou en définit un via `resolveTheme({ mode, accent, overrides })`.
 - Toute nouvelle valeur de style s'ajoute d'abord dans `packages/design-system/src/tokens/`, jamais dans un composant.
+- **Direction visuelle d'un nouveau projet** : la bibliothèque `design-md-library/` (134 `DESIGN.md` de marques, skill `awesome-design-md`) donne des références complètes (couleurs, typo, composants, responsive) à adapter aux tokens du design system — référence de style uniquement, jamais copier nom/logo/assets.
 
 ## 4. Conventions de code
 
