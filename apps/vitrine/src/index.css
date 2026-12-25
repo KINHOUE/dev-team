@@ -1,3 +1,36 @@
+@import 'tailwindcss';
+@config '../tailwind.config.ts';
+@source '../design-system/src';
+
+/*
+ * Rôles sémantiques du design system exposés à Tailwind 4.
+ * `inline` conserve les variables --ds-* du thème runtime (le thème change sans rebuild)
+ * et permet les modificateurs d'opacité (`bg-surface/80` → color-mix).
+ * Le config JS du design system reste la source des autres tokens (spacing, radius, typo…).
+ */
+@theme inline {
+  --color-background: rgb(var(--ds-background));
+  --color-surface: rgb(var(--ds-surface));
+  --color-surface-raised: rgb(var(--ds-surface-raised));
+  --color-text: rgb(var(--ds-text));
+  --color-text-muted: rgb(var(--ds-text-muted));
+  --color-border: rgb(var(--ds-border));
+  --color-border-strong: rgb(var(--ds-border-strong));
+  --color-accent: rgb(var(--ds-accent));
+  --color-accent-hover: rgb(var(--ds-accent-hover));
+  --color-accent-muted: rgb(var(--ds-accent-muted));
+  --color-accent-soft: rgb(var(--ds-accent-soft));
+  --color-accent-contrast: rgb(var(--ds-accent-contrast));
+  --color-success: rgb(var(--ds-success));
+  --color-success-soft: rgb(var(--ds-success-soft));
+  --color-warning: rgb(var(--ds-warning));
+  --color-warning-soft: rgb(var(--ds-warning-soft));
+  --color-danger: rgb(var(--ds-danger));
+  --color-danger-soft: rgb(var(--ds-danger-soft));
+  --color-info: rgb(var(--ds-info));
+  --color-info-soft: rgb(var(--ds-info-soft));
+}
+
 @font-face {
   font-family: 'Fraunces';
   font-style: normal;
@@ -13,10 +46,6 @@
   font-display: swap;
   src: url('./assets/fonts/fraunces-latin-wght-italic.woff2') format('woff2');
 }
-
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
 
 @layer base {
   html,
@@ -58,6 +87,13 @@
   :where(a, button, summary, [tabindex]):focus-visible {
     outline: 2px solid rgb(var(--ds-accent));
     outline-offset: 2px;
+  }
+
+  /* Tailwind 4 met `cursor: default` sur les boutons (préflight) ; on rétablit
+     le curseur pointeur du préflight v3 pour les contrôles actifs. */
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
   }
 }
 

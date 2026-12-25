@@ -29,7 +29,7 @@ function StatusPill({ className }: { className?: string }) {
   return (
     <span
       className={cx(
-        'inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-text-muted',
+        'items-center gap-2 rounded-full border border-border bg-surface px-3 py-1.5 text-xs text-text-muted',
         className,
       )}
       data-testid="shop-status"
@@ -193,7 +193,7 @@ export function Header() {
               ),
             )}
           </nav>
-          <StatusPill className="mt-4" />
+          <StatusPill className="mt-4 inline-flex" />
           <a
             href={tel}
             className={cx(
