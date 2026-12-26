@@ -9,6 +9,7 @@ import { AdminPage } from './pages/AdminPage';
 import { MentionsLegalesPage } from './pages/MentionsLegalesPage';
 import { ConfidentialitePage } from './pages/ConfidentialitePage';
 import { CgvPage } from './pages/CgvPage';
+import { WalkInPage } from './pages/WalkInPage';
 
 /**
  * Remise en haut de page au changement de route ; scroll vers l'ancre si présente.
@@ -78,6 +79,7 @@ export default function App() {
             <Route path="/mentions-legales" element={<MentionsLegalesPage />} />
             <Route path="/confidentialite" element={<ConfidentialitePage />} />
             <Route path="/cgv" element={<CgvPage />} />
+            <Route path="/walk-in" element={<WalkInPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </CatalogProvider>

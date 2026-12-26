@@ -1,0 +1,896 @@
+/* ============================================================
+   Page walk-in Soleya — couloir 3D en CSS pur (aucune dépendance 3D).
+   Adapté de la marche « Ghost Gallery » (défilement = avancée dans un
+   couloir, produits exposés sur les murs, clic pour ouvrir un produit).
+   Aucune couleur en dur : uniquement les rôles sémantiques du design
+   system (--ds-*), le thème Soleya étant injecté à la racine.
+   ============================================================ */
+
+.wi {
+  --wi-p: 0;
+  --wi-cam: 0px;
+  --wi-hw: 320px;
+  --wi-bw: 400px;
+  --wi-persp: 780px;
+  --wi-track: 9;
+  position: relative;
+  background: rgb(var(--ds-background));
+}
+
+@media (max-width: 1023px) {
+  .wi {
+    --wi-hw: 260px;
+    --wi-bw: 340px;
+    --wi-persp: 680px;
+  }
+}
+
+@media (max-width: 767px) {
+  .wi {
+    --wi-hw: 190px;
+    --wi-bw: 290px;
+    --wi-persp: 560px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Piste de défilement (scroll = marche) et scène collante
+   ------------------------------------------------------------------ */
+
+.wi-track {
+  position: relative;
+  height: calc(var(--wi-track) * 100vh);
+}
+
+.wi-stage {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow: hidden;
+  isolation: isolate;
+  perspective: var(--wi-persp);
+  perspective-origin: 50% 50%;
+  background: radial-gradient(120% 90% at 50% 55%, rgb(var(--ds-surface) / 0.9), rgb(var(--ds-background)) 72%);
+  touch-action: pan-y;
+}
+
+/* dvh suit la barre d'URL mobile : la scène colle toujours au bas de l'écran. */
+@supports (height: 100dvh) {
+  .wi-stage {
+    height: 100dvh;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Le monde 3D : translaté en z par --wi-cam (écrit par le moteur rAF)
+   ------------------------------------------------------------------ */
+
+.wi-world {
+  position: absolute;
+  inset: 0;
+  transform-style: preserve-3d;
+  /*
+   * L'œil de la perspective CSS est à z = perspective ; pour que la caméra
+   * soit réellement à --wi-cam (coordonnées du monde), on translate le monde
+   * de (perspective − caméra). --wi-persp suit le breakpoint.
+   */
+  transform: translate3d(0, 0, calc(var(--wi-persp) - var(--wi-cam)));
+  will-change: transform;
+  pointer-events: none;
+}
+
+.wi-plane {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  pointer-events: none;
+}
+
+/* Sol : du trottoir (z = +200) au mur du fond (z = -5750). */
+.wi-floor {
+  width: calc(var(--wi-hw) * 2);
+  height: 5950px;
+  transform: translate(-50%, -50%) translate3d(0, 190px, -2775px) rotateX(90deg);
+  background:
+    linear-gradient(
+      to right,
+      transparent 42%,
+      rgb(var(--ds-accent) / 0.18) 48.5%,
+      rgb(var(--ds-accent) / 0.18) 51.5%,
+      transparent 58%
+    ),
+    linear-gradient(
+      to bottom,
+      rgb(var(--ds-background)) 0%,
+      rgb(var(--ds-surface)) 22%,
+      rgb(var(--ds-surface-raised)) 48%,
+      rgb(var(--ds-surface)) 78%,
+      rgb(var(--ds-background)) 100%
+    );
+}
+
+/* Plafond : bandeaux lumineux tous les 300 px (rythme des panneaux). */
+.wi-ceiling {
+  width: calc(var(--wi-hw) * 2);
+  height: 5290px;
+  transform: translate(-50%, -50%) translate3d(0, -250px, -3105px) rotateX(-90deg);
+  background:
+    repeating-linear-gradient(to bottom, rgb(var(--ds-accent-muted) / 0.28) 0 4px, transparent 4px 300px),
+    linear-gradient(
+      to bottom,
+      rgb(var(--ds-background)) 0%,
+      rgb(var(--ds-surface)) 35%,
+      rgb(var(--ds-surface)) 70%,
+      rgb(var(--ds-background)) 100%
+    );
+}
+
+/* Murs latéraux : de la façade (z = -460) au comptoir (z = -5750). */
+.wi-wall {
+  width: 5290px;
+  height: 440px;
+  background:
+    repeating-linear-gradient(90deg, rgb(var(--ds-border-strong) / 0.28) 0 2px, transparent 2px 300px),
+    linear-gradient(
+      to bottom,
+      rgb(var(--ds-background)) 0%,
+      rgb(var(--ds-surface)) 28%,
+      rgb(var(--ds-surface-raised)) 58%,
+      rgb(var(--ds-surface)) 82%,
+      rgb(var(--ds-background)) 100%
+    );
+}
+
+.wi-wall--left {
+  transform: translate(-50%, -50%) translate3d(calc(var(--wi-hw) * -1), -30px, -3105px) rotateY(90deg);
+}
+
+.wi-wall--right {
+  transform: translate(-50%, -50%) translate3d(var(--wi-hw), -30px, -3105px) rotateY(-90deg);
+}
+
+/* ------------------------------------------------------------------
+   Façade : deux piliers vitrés + linteau portant l'enseigne
+   (on passe sous le linteau à p ≈ 0,114)
+   ------------------------------------------------------------------ */
+
+.wi-facade {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1800px;
+  height: 1000px;
+  transform: translate(-50%, -50%) translate3d(0, 0, -460px);
+  pointer-events: none;
+}
+
+.wi-facade > * {
+  position: absolute;
+}
+
+/* La façade est une boîte de 1800 × 1000 centrée sur (0, 0) : ses enfants se
+   positionnent depuis son coin haut-gauche (monde x = -900, y = -500). */
+.wi-pillar {
+  top: 0;
+  height: 690px;
+  overflow: hidden;
+  background:
+    repeating-linear-gradient(180deg, rgb(var(--ds-border) / 0.55) 0 2px, transparent 2px 120px),
+    linear-gradient(
+      180deg,
+      rgb(var(--ds-background)) 0%,
+      rgb(var(--ds-surface)) 40%,
+      rgb(var(--ds-surface-raised)) 74%,
+      rgb(var(--ds-background)) 100%
+    );
+}
+
+.wi-pillar--left {
+  left: 0;
+  width: calc(900px - var(--wi-hw));
+  border-right: 1px solid rgb(var(--ds-accent) / 0.5);
+}
+
+.wi-pillar--right {
+  left: calc(900px + var(--wi-hw));
+  width: calc(900px - var(--wi-hw));
+  border-left: 1px solid rgb(var(--ds-accent) / 0.5);
+}
+
+/* Vitrines éclairées (vestibule). */
+.wi-vitrine {
+  position: absolute;
+  top: 430px;
+  width: 400px;
+  height: 250px;
+  border: 1px solid rgb(var(--ds-accent) / 0.55);
+  border-radius: 6px;
+  background:
+    radial-gradient(90% 85% at 50% 82%, rgb(var(--ds-accent) / 0.5), rgb(var(--ds-accent) / 0.1) 55%, transparent 76%),
+    linear-gradient(180deg, rgb(var(--ds-surface-raised)), rgb(var(--ds-surface)));
+  box-shadow: 0 0 70px rgb(var(--ds-accent) / 0.22);
+}
+
+.wi-pillar--left .wi-vitrine {
+  right: 30px;
+}
+
+.wi-pillar--right .wi-vitrine {
+  left: 30px;
+}
+
+.wi-facade-header {
+  left: calc(900px - var(--wi-hw));
+  top: 0;
+  width: calc(var(--wi-hw) * 2);
+  height: 320px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 12px 22px;
+  background: linear-gradient(
+    180deg,
+    rgb(var(--ds-background)) 0%,
+    rgb(var(--ds-surface)) 55%,
+    rgb(var(--ds-surface-raised)) 100%
+  );
+  border-bottom: 2px solid rgb(var(--ds-accent) / 0.85);
+  box-shadow: 0 6px 40px rgb(var(--ds-accent) / 0.25);
+}
+
+.wi-sign-name {
+  font-size: calc(var(--wi-hw) * 0.2);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-text));
+}
+
+.wi-sign-name span {
+  color: rgb(var(--ds-accent-muted));
+}
+
+.wi-sign-sub {
+  margin-top: 10px;
+  font-size: max(11px, calc(var(--wi-hw) * 0.047));
+  font-weight: 600;
+  letter-spacing: 0.28em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-accent-muted));
+}
+
+/* Enseignes d'allée suspendues (elles passent au-dessus de la tête). */
+.wi-aisle-sign {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: min(420px, calc(var(--wi-hw) * 2 - 40px));
+  height: 60px;
+  transform: translate(-50%, -50%) translate3d(0, -204px, var(--z));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgb(var(--ds-accent-muted) / 0.85);
+  border-radius: 12px;
+  background: rgb(var(--ds-accent));
+  color: rgb(var(--ds-accent-contrast));
+  font-size: max(12px, calc(var(--wi-hw) * 0.068));
+  font-weight: 800;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  box-shadow: 0 0 44px rgb(var(--ds-accent) / 0.5);
+  pointer-events: none;
+}
+
+/* ------------------------------------------------------------------
+   Panneaux produits : un par paire, alternés gauche / droite
+   ------------------------------------------------------------------ */
+
+.wi-shelf {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: var(--wi-bw);
+  transform: translate(-50%, -50%) translate3d(calc(var(--wi-hw) - 8px), -30px, var(--z)) rotateY(-90deg);
+  pointer-events: none;
+}
+
+.wi-shelf--left {
+  transform: translate(-50%, -50%) translate3d(calc((var(--wi-hw) - 8px) * -1), -30px, var(--z)) rotateY(90deg);
+}
+
+/* Halo chaud au-dessus du panneau (lumière d'accroche). */
+.wi-halo {
+  position: absolute;
+  left: -22%;
+  right: -22%;
+  top: -46%;
+  bottom: -18%;
+  background: radial-gradient(
+    46% 40% at 50% 26%,
+    rgb(var(--ds-accent-muted) / 0.42),
+    rgb(var(--ds-accent) / 0.14) 48%,
+    transparent 72%
+  );
+  opacity: 0.75;
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.wi-shelf:hover .wi-halo,
+.wi-shelf:focus-within .wi-halo {
+  opacity: 1;
+}
+
+.wi-board {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 2px solid rgb(var(--ds-border-strong) / 0.55);
+  border-radius: 1.6em;
+  background: linear-gradient(180deg, rgb(var(--ds-surface-raised)), rgb(var(--ds-surface)));
+  font-size: calc(var(--wi-bw) / 400 * 10px);
+  text-align: left;
+  color: rgb(var(--ds-text));
+  overflow: hidden;
+  box-shadow: 0 2.4em 4.2em -1.2em rgb(var(--ds-background) / 0.95);
+  pointer-events: auto;
+  cursor: pointer;
+  transition:
+    border-color 0.3s ease,
+    transform 0.35s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.wi-board:hover,
+.wi-board:focus-visible {
+  border-color: rgb(var(--ds-accent));
+  transform: scale(1.025);
+}
+
+.wi-board:focus-visible {
+  outline: 2px solid rgb(var(--ds-accent));
+  outline-offset: 4px;
+}
+
+.wi-board-media {
+  position: relative;
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  background: rgb(var(--ds-surface-raised));
+}
+
+.wi-board-media img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.wi-board:hover .wi-board-media img {
+  transform: scale(1.05);
+}
+
+.wi-board-num {
+  position: absolute;
+  left: 1em;
+  top: 1em;
+  padding: 0.3em 0.6em;
+  border-radius: 0.5em;
+  background: rgb(var(--ds-background) / 0.76);
+  color: rgb(var(--ds-text));
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 1.05em;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.wi-board-badge {
+  position: absolute;
+  right: 1em;
+  top: 1em;
+  padding: 0.3em 0.7em;
+  border-radius: 999px;
+  font-size: 0.95em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  background: rgb(var(--ds-accent));
+  color: rgb(var(--ds-accent-contrast));
+}
+
+.wi-board-badge--rupture {
+  background: rgb(var(--ds-danger-soft));
+  color: rgb(var(--ds-danger));
+  border: 1px solid rgb(var(--ds-danger) / 0.55);
+}
+
+.wi-board-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  padding: 1.1em 1.3em 1.3em;
+}
+
+.wi-board-cat {
+  display: block;
+  font-size: 1em;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-accent-muted));
+}
+
+.wi-board-name {
+  display: block;
+  font-family: Fraunces, Georgia, 'Times New Roman', serif;
+  font-size: 2.15em;
+  font-weight: 700;
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  color: rgb(var(--ds-text));
+}
+
+.wi-board-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.8em;
+  margin-top: 0.25em;
+}
+
+.wi-board-price {
+  font-size: 1.85em;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: rgb(var(--ds-text));
+}
+
+.wi-board-stock {
+  font-size: 1.05em;
+  white-space: nowrap;
+  color: rgb(var(--ds-text-muted));
+}
+
+/* ------------------------------------------------------------------
+   Mur du comptoir (fond) et décor final
+   ------------------------------------------------------------------ */
+
+.wi-comptoir-wall {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1400px;
+  height: 1000px;
+  transform: translate(-50%, -50%) translate3d(0, 0, -5742px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-top: 270px;
+  background:
+    radial-gradient(42% 34% at 50% 62%, rgb(var(--ds-accent) / 0.42), rgb(var(--ds-accent) / 0.1) 55%, transparent 76%),
+    linear-gradient(
+      180deg,
+      rgb(var(--ds-background)) 0%,
+      rgb(var(--ds-surface)) 42%,
+      rgb(var(--ds-surface-raised)) 72%,
+      rgb(var(--ds-surface)) 100%
+    );
+  pointer-events: none;
+}
+
+/* Bandeau « comptoir » en bas du mur (le meuble d'accueil). */
+.wi-comptoir-desk {
+  position: absolute;
+  left: 12%;
+  right: 12%;
+  top: 660px;
+  height: 340px;
+  border-top: 2px solid rgb(var(--ds-accent) / 0.75);
+  border-radius: 18px 18px 0 0;
+  background: linear-gradient(180deg, rgb(var(--ds-surface-raised)), rgb(var(--ds-surface)));
+  box-shadow: 0 -24px 70px rgb(var(--ds-accent) / 0.25);
+}
+
+.wi-comptoir-name {
+  margin-top: 14px;
+  font-size: calc(var(--wi-hw) * 0.144);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-text));
+}
+
+.wi-comptoir-name span {
+  color: rgb(var(--ds-accent-muted));
+}
+
+.wi-comptoir-sub {
+  margin-top: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-accent-muted));
+}
+
+/* ------------------------------------------------------------------
+   Surcouche (texte, rail, ligne d'appel) — lit --wi-p
+   ------------------------------------------------------------------ */
+
+.wi-ui {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  pointer-events: none;
+}
+
+.wi-shade-top {
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 116px;
+  background: linear-gradient(to bottom, rgb(var(--ds-background) / 0.92) 0%, rgb(var(--ds-background) / 0.72) 55%, transparent 100%);
+}
+
+.wi-shade-bottom {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 48%;
+  background: linear-gradient(
+    to top,
+    rgb(var(--ds-background) / 0.94) 0%,
+    rgb(var(--ds-background) / 0.6) 44%,
+    transparent 100%
+  );
+}
+
+.wi-stop {
+  --f: 0.03;
+  --in: clamp(0, calc((var(--wi-p) - var(--a)) / var(--f)), 1);
+  --out: clamp(0, calc((var(--b) - var(--wi-p)) / var(--f)), 1);
+  --vis: calc(var(--in) * var(--out));
+  position: absolute;
+  left: 30px;
+  bottom: 36px;
+  width: min(520px, calc(100vw - 60px));
+  padding: 20px 24px 22px;
+  border: 1px solid rgb(var(--ds-border-strong) / 0.35);
+  border-radius: 18px;
+  background: linear-gradient(180deg, rgb(var(--ds-surface) / 0.82), rgb(var(--ds-background) / 0.9));
+  box-shadow: 0 20px 50px -24px rgb(var(--ds-background));
+  opacity: var(--vis);
+  transform: translateY(calc((1 - var(--vis)) * 22px));
+}
+
+.wi-stop[data-active='false'] {
+  visibility: hidden;
+}
+
+.wi-kicker {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-accent-muted));
+}
+
+.wi-title {
+  margin: 10px 0 0;
+  font-family: Fraunces, Georgia, 'Times New Roman', serif;
+  font-size: clamp(30px, min(4.2vw, 8.5vh), 52px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  color: rgb(var(--ds-text));
+}
+
+.wi-text {
+  margin: 10px 0 0;
+  max-width: 46ch;
+  font-size: 15px;
+  line-height: 1.55;
+  color: rgb(var(--ds-text-muted));
+}
+
+/* Bloc d'arrivée (comptoir) : titre en italique + boutons d'action. */
+.wi-payoff-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 20px 46px;
+}
+
+.wi-payoff {
+  position: relative;
+  left: auto;
+  bottom: auto;
+  width: min(640px, calc(100vw - 40px));
+  padding: 26px 28px 28px;
+  text-align: center;
+}
+
+.wi-payoff[data-active='true'] {
+  pointer-events: auto;
+}
+
+.wi-payoff .wi-title {
+  font-style: italic;
+  font-size: clamp(34px, min(4.8vw, 8vh), 56px);
+}
+
+.wi-payoff .wi-text {
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.wi-payoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.wi-payoff-note {
+  margin: 14px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: rgb(var(--ds-text-muted));
+}
+
+/* Ligne d'appel au scroll : disparaît sur les 7 premiers % de la marche. */
+.wi-cue {
+  position: absolute;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-text) / 0.92);
+  text-shadow: 0 2px 14px rgb(var(--ds-background));
+  opacity: clamp(0, calc((0.07 - var(--wi-p)) / 0.03), 1);
+}
+
+.wi-cue svg {
+  animation: wi-nudge 2.2s ease-in-out infinite;
+}
+
+.wi-cue[data-active='false'] {
+  visibility: hidden;
+}
+
+@keyframes wi-nudge {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(5px);
+  }
+}
+
+/* Rail de progression : un point par arrêt, cliquable. */
+.wi-rail {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  pointer-events: auto;
+}
+
+.wi-dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  min-height: 30px;
+  min-width: 30px;
+  padding: 4px 4px 4px 12px;
+  border: 0;
+  background: none;
+  color: rgb(var(--ds-text));
+}
+
+.wi-dot-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgb(var(--ds-text));
+  text-shadow: 0 2px 10px rgb(var(--ds-background));
+  opacity: 0;
+  transform: translateX(4px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+}
+
+.wi-dot-mark {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgb(var(--ds-border-strong));
+  background: transparent;
+  transition:
+    background 0.25s ease,
+    border-color 0.25s ease,
+    transform 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.wi-dot[data-active='true'] .wi-dot-mark {
+  background: rgb(var(--ds-accent));
+  border-color: rgb(var(--ds-accent));
+  transform: scale(1.25);
+  box-shadow: 0 0 0 4px rgb(var(--ds-accent) / 0.22);
+}
+
+.wi-dot[data-active='true'] .wi-dot-label,
+.wi-dot:hover .wi-dot-label,
+.wi-dot:focus-visible .wi-dot-label {
+  opacity: 1;
+  transform: none;
+}
+
+/* Indication discrète (desktop uniquement). */
+.wi-hint {
+  position: absolute;
+  right: 30px;
+  bottom: 34px;
+  display: none;
+  text-align: right;
+  font-family: ui-monospace, 'SFMono-Regular', Menlo, monospace;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  line-height: 1.7;
+  text-transform: uppercase;
+  color: rgb(var(--ds-text-muted));
+  /* S'efface quand on arrive au comptoir (l'action prend le relais). */
+  opacity: clamp(0, calc((0.94 - var(--wi-p)) / 0.03), 1);
+}
+
+@media (min-width: 1024px) {
+  .wi-hint {
+    display: block;
+  }
+}
+
+/* Tablette portrait : la légende du mur du comptoir serait coupée, on la masque
+   (la fiche d'arrivée porte déjà le nom et la baseline). */
+@media (max-width: 1023px) {
+  .wi-comptoir-sub {
+    display: none;
+  }
+}
+
+/* Fenêtres larges et basses (paysage mobile / petit écran) : l'enseigne et
+   les titres se resserrent pour tenir dans le cadre. */
+@media (max-height: 620px) and (min-width: 768px) {
+  .wi-sign-name {
+    font-size: calc(var(--wi-hw) * 0.14);
+  }
+
+  .wi-sign-sub {
+    margin-top: 5px;
+    letter-spacing: 0.2em;
+  }
+
+  .wi-facade-header {
+    padding-bottom: 10px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Mobile
+   ------------------------------------------------------------------ */
+
+@media (max-width: 767px) {
+  .wi-stop {
+    left: 12px;
+    bottom: 84px;
+    width: calc(100vw - 24px);
+    padding: 14px 16px 16px;
+    border-radius: 14px;
+  }
+
+  .wi-kicker {
+    font-size: 10.5px;
+  }
+
+  .wi-text {
+    font-size: 13.5px;
+  }
+
+  .wi-rail {
+    top: 72px;
+    right: 8px;
+    transform: none;
+    gap: 0;
+  }
+
+  .wi-dot {
+    min-height: 34px;
+    min-width: 34px;
+    padding: 4px 8px;
+  }
+
+  .wi-dot-label {
+    display: none;
+  }
+
+  .wi-payoff-wrap {
+    padding: 0 12px 20px;
+  }
+
+  .wi-payoff {
+    width: 100%;
+    padding: 18px 16px 18px;
+  }
+
+  .wi-payoff-actions {
+    gap: 8px;
+  }
+
+  .wi-payoff-actions > :first-child {
+    flex: 1 1 100%;
+  }
+
+  .wi-payoff-actions > :not(:first-child) {
+    flex: 1 1 calc(50% - 4px);
+  }
+
+  .wi-cue {
+    bottom: 16px;
+    font-size: 11px;
+  }
+
+  .wi-cue svg {
+    display: none;
+  }
+
+  /* Sur mobile le mur du comptoir reste nu : la fiche d'arrivée porte la marque. */
+  .wi-comptoir-wall > * {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   Mouvement réduit : pas de rebond ni de glissement, tout suit le scroll
+   ------------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .wi-cue svg {
+    animation: none;
+  }
+
+  .wi-stop {
+    transform: none;
+  }
+
+  .wi-board,
+  .wi-board-media img,
+  .wi-halo,
+  .wi-dot-mark,
+  .wi-dot-label {
+    transition: none;
+  }
+}
