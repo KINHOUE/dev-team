@@ -4,8 +4,9 @@
 // Généré dans server/generated/prisma (client sans moteur Rust, Prisma 7+).
 // L'URL de connexion vit dans prisma.config.ts (CLI) et DATABASE_URL (runtime).
 generator client {
-  provider = "prisma-client"
-  output   = "../server/generated/prisma"
+  provider            = "prisma-client"
+  output              = "../server/generated/prisma"
+  importFileExtension = "js"
 }
 
 datasource db {
